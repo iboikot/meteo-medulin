@@ -32,9 +32,11 @@ Alcuni computer la nascondono. Premi **Add file**, poi **Create new file**, scri
 | `sito/` | La pagina, il rilievo e le foto |
 | `strumenti/aggiorna.py` | Scarica la previsione e crea i file per la mappa |
 | `.github/workflows/aggiorna.yml` | Orari e pubblicazione |
+| `strumenti/adesso.py` | Raccoglie misure, mare e allerte del DHMZ |
+| `.github/workflows/adesso.yml` | Le aggiorna ogni ora, senza usare Open-Meteo |
 
 La pagina non si apre con un doppio clic dal computer: il browser blocca i file locali. Va vista online.
 
 ## Fonti
 
-Meteo: Open-Meteo, modelli ICON-EU e ICON-D2 del DWD (CC BY 4.0). Immagine: Sentinel-2 cloudless, https://s2maps.eu, di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati 2016 e 2017 (CC BY 4.0). Luci notturne: NASA Black Marble 2016. Misure dell'aeroporto di Pola: NOAA Aviation Weather Center. Rilievo: Terrain Tiles. Stelle e costellazioni: d3-celestial di Olaf Frohn (licenza BSD, in `sito/LICENZA-stelle.txt`).
+Meteo: Open-Meteo, modelli ICON-EU e ICON-D2 del DWD (CC BY 4.0). Immagine: Sentinel-2 cloudless, https://s2maps.eu, di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati 2016 e 2017 (CC BY 4.0). Luci notturne: NASA Black Marble 2016. Radar: EUMETNET OPERA (CC BY 4.0), letto direttamente dalla mappa. Stazioni, mare e allerte: DHMZ, https://meteo.hr (Otvorena dozvola). Misure dell'aeroporto di Pola: NOAA Aviation Weather Center. Rilievo: Terrain Tiles. Stelle e costellazioni: d3-celestial di Olaf Frohn (licenza BSD, in `sito/LICENZA-stelle.txt`).

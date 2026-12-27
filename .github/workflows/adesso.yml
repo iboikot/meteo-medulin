@@ -1,0 +1,47 @@
+name: Misure e allerte
+
+on:
+  schedule:
+    - cron: "47 * * * *"    # le misure delle ore intere escono entro una quarantina di minuti
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pagine
+  cancel-in-progress: false
+
+jobs:
+  adesso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.online.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      # Riprende l'ultima previsione già scaricata: nessuna chiamata a Open-Meteo.
+      # Se non c'è, si ferma qui e il sito resta com'è.
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            sito/meteo.png
+            sito/istria-meteo.png
+            sito/nuvole.png
+            sito/istria-nuvole.png
+            sito/quota.png
+            sito/neve.png
+            sito/meta.json
+            sito/verifica.json
+          key: previsione-
+          restore-keys: previsione-
+          fail-on-cache-miss: true
+      - run: python3 strumenti/adesso.py sito
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: sito
+      - id: online
+        uses: actions/deploy-pages@v5

@@ -31,6 +31,22 @@ jobs:
       - run: pip install numpy pillow
       - name: Scarica la previsione
         run: python strumenti/aggiorna.py sito
+      - name: Tieni da parte la previsione per gli aggiornamenti orari
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            sito/meteo.png
+            sito/istria-meteo.png
+            sito/nuvole.png
+            sito/istria-nuvole.png
+            sito/quota.png
+            sito/neve.png
+            sito/meta.json
+            sito/verifica.json
+          key: previsione-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Misure e allerte del DHMZ
+        continue-on-error: true
+        run: python strumenti/adesso.py sito
       - uses: actions/upload-pages-artifact@v5
         with:
           path: sito
