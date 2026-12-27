@@ -52,7 +52,7 @@ input{accent-color:var(--a)}
 @media(max-width:760px){#info{padding:7px 12px;right:12px;max-width:none}#maps{top:92px}#maps button{padding:6px 9px}#leg{top:142px}
 #alt{top:142px;left:12px;transform:none;width:58px;padding:6px 4px}#alt>span{display:none}#alt b{font-size:13px}#altR{height:min(17vh,130px);margin:2px auto}
 #views{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;left:12px;right:12px;bottom:calc(var(--bh,130px) + 18px)}#views button{flex:none}
-#side{left:12px;right:12px;width:auto;top:auto;bottom:calc(var(--bh,130px) + 68px);max-height:38vh}.win #side{top:auto;bottom:calc(var(--bh,130px) + 20px);max-height:30vh}}
+#side{left:12px;right:12px;width:auto;top:auto;bottom:calc(var(--bh,130px) + 68px);max-height:38vh}.win #side{top:auto;bottom:calc(var(--bh,130px) + 20px);max-height:46vh}.win #side p{margin:4px 0}}
 </style>
 </head>
 <body>
@@ -416,7 +416,7 @@ function vote(d){const h=sunHour(d,0),az=sunPos(start.getTime()+h*36e5)[0],[lo,l
  for(const k of[0,25,50]){const b=q(k);L+=b[0]/3;C+=Math.max(b[2],b[1]*.8)/3;}for(const k of[80,130,180,230,280]){const x=lo+Math.sin(az)*k*kx;if(x<W)break;const b=q(k);B+=Math.max(b[0],b[1]*.65);n++;}B/=Math.max(n,1);
  const t=clamp(Math.round(h),0,NT-1),r=met[(t*NX*NY+clamp(Math.round((N-la)*2),0,18)*NX+clamp(Math.round((lo-W)*2),0,26))*4+1];
  const col=ss(0,.4,C)*(1-.45*ss(.8,1,C));let v=(4+5.3*col)*(1-.85*ss(.25,.95,L))*(1-.72*ss(.3,.95,B))-(r>.1?1.5:0);v=clamp(v,0,10);
- const why=L>.6?'nuvole basse sopra di te':r>.1?'possibile pioggia':B>.6?'orizzonte coperto verso il sole':C>.15&&C<=.85?'nuvole alte o medie da colorare, orizzonte abbastanza libero':C>.85?'velo di nuvole esteso':'cielo sereno, tramonto pulito ma semplice';return{d,h,az,v,why};}
+ const why=L>.6?'nuvole basse sopra di te':r>.1?'possibile pioggia':B>.6?'orizzonte coperto verso il sole':L>.35?'nuvole basse sparse sopra di te':B>.4?'orizzonte in parte coperto verso il sole':C>.15&&C<=.85?'nuvole alte o medie da colorare, orizzonte abbastanza libero':C>.85?'velo di nuvole esteso':'cielo sereno, tramonto pulito ma semplice';return{d,h,az,v,why};}
 function votes(){closeWin();const L=[];for(let d=0;d<5;d++){const h=sunHour(d,0);if(h>hour-.3&&h<NT-1.5)L.push(vote(d));}openSide('bV',sideHead('Voto al tramonto')+`<p>Dal tuo punto (${Math.hypot(casa[0]-13.93,casa[1]-44.82)<.03?'Medulin':near(...casa)}). È una mia stima dalle nuvole previste, non ancora verificata.</p>`+(L.length?L.map((x,i)=>`<button class="rw" data-i="${i}"><strong>${it(x.v)}</strong><span><b>${day(x.h)}, ${hm(x.h)}</b> verso ${rose((x.az/RD+360)%360)}<i><u style="width:${x.v*10}%"></u></i>${x.why}</span></button>`).join(''):'<p>Nessun tramonto rimasto nella previsione.</p>')+'<p>Tocca una sera per vederla dalla tua finestra.</p>');
  $('side').querySelectorAll('.rw').forEach(b=>b.onclick=()=>{const x=L[b.dataset.i];openWin(x.h-.12,x.az);});}
 
