@@ -7,13 +7,17 @@ permissions:
 jobs:
   prova:
     runs-on: ubuntu-latest
-    timeout-minutes: 11
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install -q numpy h5py pyproj playwright
-      - run: python -m playwright install --with-deps chromium webkit > /dev/null
-      - run: timeout 130 python -u prova/leggi.py chromium || true
-      - run: timeout 280 python -u prova/leggi.py webkit || true
+      - run: pip install -q numpy pillow
+      - run: python -u prova/dati.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dati
+          path: sito
+          retention-days: 30
