@@ -21,7 +21,7 @@ Alcuni computer la nascondono. Premi **Add file**, poi **Create new file**, scri
 
 - **Ogni 60 giorni senza modifiche** GitHub sospende gli aggiornamenti programmati e ti avvisa. Per riattivarli: **Actions**, **Aggiorna la mappa**, **Enable workflow**.
 - **Se un aggiornamento fallisce** la mappa resta online con la previsione precedente. Dopo 30 ore la pagina mostra un avviso.
-- **Non aggiungere altri orari** in `aggiorna.yml`: ogni aggiornamento usa circa 4.100 delle 10.000 chiamate gratuite al giorno di Open-Meteo.
+- **Non aggiungere altri orari** in `aggiorna.yml`: ogni aggiornamento usa circa 4.250 delle 10.000 chiamate gratuite al giorno di Open-Meteo.
 - **Solo uso non commerciale**: niente pubblicità né abbonamenti, altrimenti serve un piano a pagamento di Open-Meteo.
 - **Lascia i crediti** in fondo alla pagina: sono richiesti dalle licenze dei dati.
 
@@ -37,4 +37,4 @@ La pagina non si apre con un doppio clic dal computer: il browser blocca i file 
 
 ## Fonti
 
-Meteo: Open-Meteo, modelli ICON-EU e ICON-D2 del DWD (CC BY 4.0). Immagine: Sentinel-2 cloudless, https://s2maps.eu, di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati 2016 e 2017 (CC BY 4.0). Luci notturne: NASA Black Marble 2016. Rilievo: Terrain Tiles. Stelle e costellazioni: d3-celestial di Olaf Frohn (licenza BSD, in `sito/LICENZA-stelle.txt`).
+Meteo: Open-Meteo, modelli ICON-EU e ICON-D2 del DWD (CC BY 4.0). Immagine: Sentinel-2 cloudless, https://s2maps.eu, di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati 2016 e 2017 (CC BY 4.0). Luci notturne: NASA Black Marble 2016. Misure dell'aeroporto di Pola: NOAA Aviation Weather Center. Rilievo: Terrain Tiles. Stelle e costellazioni: d3-celestial di Olaf Frohn (licenza BSD, in `sito/LICENZA-stelle.txt`).

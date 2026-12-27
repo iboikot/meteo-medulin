@@ -8,9 +8,11 @@ import datetime as dt
 import http.client
 import json
 import pathlib
+import re
 import sys
 import time
 import urllib.parse
+import urllib.request
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -23,7 +25,8 @@ ORE = 120              # durata della previsione generale
 ORE_D2 = 72            # ore chieste a ICON-D2: valgono quelle con dati
 STRATI, SPESSORE = 32, 400   # volume delle nuvole: 32 strati da 400 m
 LIV = [1000, 950, 900, 850, 700, 600, 500, 400, 300, 200]
-LIV_VENTO = [925, 850, 700, 500, 300]
+LIV_VENTO = [925, 850, 700, 500, 300, 200]
+SITO = "https://iboikot.github.io/meteo-medulin/"
 
 # Le griglie devono restare uguali a quelle scritte in sito/index.html
 GEN = dict(nome="icon_eu", lat=np.linspace(40.5, 49.5, 19), lon=np.linspace(7.5, 20.5, 27))
@@ -182,6 +185,70 @@ def controlla(nome, a, lo, hi):
         raise SystemExit(f"Valori impossibili per {nome}: {np.nanmin(a):.1f}..{np.nanmax(a):.1f}")
 
 
+def pagina(url):
+    for prova in range(4):
+        try:
+            q = urllib.request.Request(url, headers={"User-Agent": "meteo-medulin"})
+            with urllib.request.urlopen(q, timeout=30) as f:
+                return f.read().decode()
+        except OSError as e:
+            errore = e
+            time.sleep(5 * (prova + 1))
+    raise errore
+
+
+def misure(testo, adesso):
+    """Bollettini METAR dell'aeroporto di Pola: {ora intera UTC: (gradi, km/h)}."""
+    out = {}
+    for riga in testo.splitlines():
+        m = re.search(r"LDPL (\d\d)(\d\d)00Z .*?\b(?:\d{3}|VRB)(\d{2,3})(?:G\d{2,3})?KT .*? (M?\d\d)/(?:M?\d\d|//)", riga)
+        if not m:
+            continue
+        for g in range(9):                      # il bollettino dà solo il giorno del mese
+            d = (adesso - dt.timedelta(days=g)).replace(hour=int(m[2]), minute=0, second=0, microsecond=0)
+            if d.day == int(m[1]):
+                out.setdefault(d, (int(m[4].replace("M", "-")), round(int(m[3]) * 1.852, 1)))
+                break
+    return out
+
+
+def verifica():
+    """Ultimi 7 giorni: previsione di 24 ore prima e misure vicino a Medulin."""
+    fine = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=1)
+    ore = [fine - dt.timedelta(hours=167 - k) for k in range(168)]
+    real = misure(pagina("https://aviationweather.gov/api/data/metar?ids=LDPL&format=raw&hours=172"), fine + dt.timedelta(hours=1))
+    f = lambda t: t.strftime("%Y-%m-%dT%H:%M")
+    j = json.loads(pagina("https://previous-runs-api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(dict(
+        latitude=44.89, longitude=13.92, models="icon_d2", timezone="GMT",
+        hourly="temperature_2m_previous_day1,wind_speed_10m_previous_day1",
+        start_hour=f(ore[0]), end_hour=f(ore[-1])), safe=",:")))["hourly"]
+    if j["time"] != [f(t) for t in ore]:
+        raise ValueError("ore inattese nella previsione passata")
+    t, v = j["temperature_2m_previous_day1"], j["wind_speed_10m_previous_day1"]
+    buone = sum(o in real and a is not None and b is not None for o, a, b in zip(ore, t, v))
+    if buone < 120:
+        raise ValueError(f"solo {buone} ore confrontabili")
+    print(f"Confronto con Pola: {buone} ore su 168")
+    return dict(luogo="aeroporto di Pola", da=int(ore[0].timestamp()), t_prev=t, v_prev=v,
+                t_real=[real[o][0] if o in real else None for o in ore],
+                v_real=[real[o][1] if o in real else None for o in ore])
+
+
+def salva_verifica(dest):
+    """Il confronto è un di più: se manca, resta l'ultimo pubblicato o il pulsante sparisce."""
+    try:
+        v = verifica()
+    except Exception as e:
+        print(f"Confronto non aggiornato: {e}")
+        try:
+            v = json.loads(pagina(SITO + "verifica.json"))[0]
+            if time.time() - v["da"] > 10 * 86400:
+                return
+        except Exception:
+            return
+    (dest / "verifica.json").write_text(json.dumps([v]), encoding="utf-8")
+
+
 def main(dest):
     dest = pathlib.Path(dest)
     adesso = dt.datetime.now(ROMA)
@@ -238,6 +305,7 @@ def main(dest):
     salva(affianca([c.reshape(ORE, *F) for c in campi]), dest / "quota.png")
     salva(byte(limite_neve(d["snow_depth"][12].reshape(F), q.reshape(F)) / 20)[::-1].copy(), dest / "neve.png")
 
+    salva_verifica(dest)
     k = int(np.argmin((punti(IST)[0] - MEDULIN[0]) ** 2 + (punti(IST)[1] - MEDULIN[1]) ** 2))
     meta = dict(inizio=inizio.astimezone(ROMA).isoformat(), scaricato=dt.datetime.now(ROMA).isoformat(timespec="minutes"),
                 ore=ORE, ore_istria=n2, raffiche_medulin=[round(float(x), 1) for x in d2["wind_gusts_10m"][:, k]])
