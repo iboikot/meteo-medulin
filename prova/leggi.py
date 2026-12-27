@@ -31,7 +31,9 @@ with sync_playwright() as p:
                 m=np.frombuffer(base64.b64decode(d[1]),np.uint8).reshape(450,650).astype(float);k=(m<255)&(h<255)
                 for dy in(-2,-1,0,1,2):print('SFAS',dy,[round(float(np.corrcoef(np.roll(m,(dy,dx),(0,1))[k],h[k])[0,1]),3) for dx in(-2,-1,0,1,2)])
                 print('COPERTURA uguale',float(((m==255)==(h==255)).mean()))
-            g.evaluate("document.querySelector('#rP').click()");f0=g.evaluate("__m.ora.f");g.wait_for_timeout(2500);print(nome,'ANIMA',f0,g.evaluate("__m.ora.f"))
-            g.evaluate("document.querySelector('#bV').click()");g.wait_for_timeout(1500);print(nome,'USCITA',g.evaluate("[__m.ora===null,document.body.className,document.querySelector('#side').innerText.slice(0,18),document.querySelector('#bar').offsetHeight]"))
+            g.evaluate("document.querySelector('#rP').click()");f0=g.evaluate("__m.ora.f");g.evaluate("()=>{for(let i=0;i<60;i++)__m.oraStep(.033)}");print(nome,'ANIMA',f0,g.evaluate("__m.ora.f"))
+            g.evaluate("document.querySelector('#bV').click()");g.wait_for_timeout(1500);g.evaluate("__m.panel();__m.draw()");g.screenshot(path='x.jpg',type='jpeg',quality=60,timeout=120000);X=base64.b64encode(open('x.jpg','rb').read()).decode();[print(f'B64 {nome}x {i//4000:04d} '+X[i:i+4000]) for i in range(0,len(X),4000)];print(nome,'USCITA',g.evaluate("[__m.ora===null,document.body.className,document.querySelector('#side').innerText.slice(0,18),document.querySelector('#bar').offsetHeight]"))
             b.close()
         except Exception as e:print(nome,'FALLITO',str(e)[:900])
+
+import os;sys.stdout.flush();os._exit(0)
