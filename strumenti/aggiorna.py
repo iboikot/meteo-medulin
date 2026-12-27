@@ -1,0 +1,227 @@
+"""Scarica la previsione da Open-Meteo e crea i file che la mappa legge.
+
+Uso:  python strumenti/aggiorna.py sito
+Servono solo numpy e pillow. Se qualcosa non torna lo script si ferma con un
+errore: il sito online resta quello dell'aggiornamento precedente.
+"""
+import datetime as dt
+import json
+import pathlib
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from zoneinfo import ZoneInfo
+
+import numpy as np
+from PIL import Image
+
+ROMA = ZoneInfo("Europe/Rome")
+API = "https://api.open-meteo.com/v1/forecast"
+MEDULIN = (44.82, 13.93)
+ORE = 120              # durata della previsione generale
+ORE_D2 = 72            # ore chieste a ICON-D2: valgono quelle con dati
+STRATI, SPESSORE = 32, 400   # volume delle nuvole: 32 strati da 400 m
+LIV = [1000, 950, 900, 850, 700, 600, 500, 400, 300, 200]
+LIV_VENTO = [925, 850, 700, 500, 300]
+
+# Le griglie devono restare uguali a quelle scritte in sito/index.html
+GEN = dict(nome="icon_eu", lat=np.linspace(40.5, 49.5, 19), lon=np.linspace(7.5, 20.5, 27))
+IST = dict(nome="icon_d2", lat=np.linspace(44.2, 45.7, 36), lon=np.linspace(13, 15, 36))
+
+BASE = ["temperature_2m", "precipitation", "wind_speed_10m", "wind_direction_10m",
+        "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high"]
+UMID = [f"relative_humidity_{p}hPa" for p in LIV]
+QUOTE = [f"geopotential_height_{p}hPa" for p in LIV]
+
+
+def chiedi(params):
+    """Una richiesta, con attese crescenti se il servizio è occupato."""
+    url = API + "?" + urllib.parse.urlencode(params, safe=",:")
+    for tentativo in range(9):
+        try:
+            with urllib.request.urlopen(url, timeout=90) as r:
+                j = json.load(r)
+            return j if isinstance(j, list) else [j]
+        except urllib.error.HTTPError as e:
+            testo = e.read().decode(errors="replace")[:200]
+            if e.code != 429 and e.code < 500:
+                raise SystemExit(f"Richiesta rifiutata ({e.code}): {testo}")
+            motivo = f"{e.code} {testo}"
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+            motivo = str(e)
+        attesa = min(600, 30 * 2 ** tentativo)
+        print(f"  attendo {attesa} s: {motivo}", flush=True)
+        time.sleep(attesa)
+    raise SystemExit("Open-Meteo non risponde: riproverò al prossimo aggiornamento.")
+
+
+def scarica(lat, lon, modello, variabili, inizio, ore, pausa):
+    """Restituisce {variabile: matrice [ora, punto]} e la quota dei punti."""
+    fine = inizio + dt.timedelta(hours=ore - 1)
+    f = lambda t: t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+    dati = {v: np.full((ore, len(lat)), np.nan) for v in variabili}
+    quota = np.zeros(len(lat))
+    for s in range(0, len(lat), 45):
+        if s:
+            time.sleep(pausa)      # resta sotto le 600 chiamate al minuto
+        e = min(len(lat), s + 45)
+        risposta = chiedi(dict(
+            latitude=",".join(f"{x:.4f}" for x in lat[s:e]),
+            longitude=",".join(f"{x:.4f}" for x in lon[s:e]),
+            models=modello, hourly=",".join(variabili), wind_speed_unit="ms",
+            timezone="GMT", start_hour=f(inizio), end_hour=f(fine)))
+        if len(risposta) != e - s:
+            raise SystemExit("Risposta incompleta da Open-Meteo.")
+        for k, punto in enumerate(risposta):
+            quota[s + k] = punto["elevation"]
+            for v in variabili:
+                serie = np.array(punto["hourly"][v], dtype=float)
+                dati[v][:len(serie), s + k] = serie[:ore]
+        print(f"  {modello}: {e}/{len(lat)}", flush=True)
+    return dati, quota
+
+
+def punti(g):
+    la, lo = np.meshgrid(g["lat"], g["lon"], indexing="ij")
+    return la.ravel(), lo.ravel()
+
+
+def riempi(a):
+    """Ripete l'ultimo valore valido nelle ore senza dati."""
+    a = a.copy()
+    for t in range(1, len(a)):
+        a[t] = np.where(np.isnan(a[t]), a[t - 1], a[t])
+    for t in range(len(a) - 2, -1, -1):
+        a[t] = np.where(np.isnan(a[t]), a[t + 1], a[t])
+    if np.isnan(a).any():
+        raise SystemExit("Mancano dati nella previsione.")
+    return a
+
+
+byte = lambda a: np.clip(np.rint(a), 0, 255).astype(np.uint8)
+liscio = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+
+
+def salva(a, dove):
+    Image.fromarray(a, "L" if a.ndim == 2 else None).save(dove, optimize=True)
+
+
+def affianca(campi):
+    """Campi [ora, sud-nord, ovest-est] affiancati; ore in colonna; nord in alto."""
+    return np.concatenate([f[:, ::-1] for f in campi], axis=2).reshape(-1, sum(f.shape[2] for f in campi))
+
+
+def uv(vel, direzione):
+    a = np.radians(direzione)
+    return -vel * np.sin(a), -vel * np.cos(a)
+
+
+def nuvole(dati, quote, terreno, forma):
+    """Copertura bassa, media e alta collocata dove l'aria è più umida."""
+    T = len(quote)
+    z = SPESSORE / 2 + SPESSORE * np.arange(STRATI)
+    U = np.stack([dati[v].reshape(T, *forma) for v in UMID])            # livello, ora, y, x
+    R = np.empty((STRATI, T, *forma))
+    for t in range(T):
+        for l, zz in enumerate(z):
+            i = int(np.clip((quote[t] < zz).sum() - 1, 0, len(LIV) - 2))
+            f = np.clip((zz - quote[t, i]) / (quote[t, i + 1] - quote[t, i]), 0, 1)
+            R[l, t] = U[i, t] * (1 - f) + U[i + 1, t] * f
+    C = np.zeros_like(R)
+    for nome, da, a in (("low", 0, 3000), ("mid", 3000, 8000), ("high", 8000, 12400)):
+        s = np.where((z >= da) & (z < a))[0]
+        q = np.where((z[s][:, None, None] < terreno[None] - 200)[:, None], -99, R[s])
+        m = q.max(0)
+        C[s] = dati[f"cloud_cover_{nome}"].reshape(T, *forma) / 100 * liscio((q - (m - 14)) / 12) * (m > -50)
+    return byte(C * 255).transpose(1, 2, 0, 3)[:, ::-1].reshape(T * forma[0], -1)
+
+
+def limite_neve(neve, quota):
+    """Quota stimata sopra cui c'è neve al suolo, punto per punto."""
+    ny, nx = neve.shape
+    yy, xx = np.mgrid[0:ny, 0:nx]
+    H = np.arange(100, 3600, 50)
+    err = ((neve > .02)[None] != (quota[None] >= H[:, None, None])) & (quota[None] > 0)
+    out = np.zeros((ny, nx))
+    for y in range(ny):
+        for x in range(nx):
+            w = np.exp(-((yy - y) ** 2 + ((xx - x) * .8) ** 2) / (2 * 1.6 ** 2))
+            out[y, x] = H[np.argmin((err * w).sum((1, 2)) + abs(H - 1400) * 2e-5)]
+    k = np.array([.24, .52, .24])
+    for asse in (0, 1):
+        p = np.pad(out, [(1, 1) if a == asse else (0, 0) for a in (0, 1)], mode="edge")
+        out = sum(k[i] * np.take(p, range(i, i + out.shape[asse]), axis=asse) for i in range(3))
+    return out
+
+
+def controlla(nome, a, lo, hi):
+    if not (lo <= np.nanmin(a) and np.nanmax(a) <= hi):
+        raise SystemExit(f"Valori impossibili per {nome}: {np.nanmin(a):.1f}..{np.nanmax(a):.1f}")
+
+
+def main(dest):
+    dest = pathlib.Path(dest)
+    adesso = dt.datetime.now(ROMA)
+    inizio = adesso.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc)
+
+    print("Istria, ICON-D2")
+    la, lo = punti(IST)
+    v2 = BASE + ["wind_gusts_10m"] + UMID
+    d2, q2 = scarica(la, lo, IST["nome"], v2, inizio, ORE_D2, 9)
+    ok = ~np.isnan(np.stack([d2[v] for v in v2])).any((0, 2))
+    n2 = int(np.argmin(ok)) if not ok.all() else len(ok)
+    if n2 < 12:
+        raise SystemExit("ICON-D2 ha troppe poche ore valide.")
+    d2 = {v: a[:n2] for v, a in d2.items()}
+    g2, _ = scarica([44.95], [14.0], IST["nome"], QUOTE, inizio, ORE_D2, 0)
+    alt2 = riempi(np.stack([g2[v][:n2, 0] for v in QUOTE], 1))
+
+    print("Area generale, ICON-EU")
+    la, lo = punti(GEN)
+    in_quota = [f"{c}_{p}hPa" for p in LIV_VENTO for c in ("wind_speed", "wind_direction", "temperature")]
+    d, q = scarica(la, lo, GEN["nome"], BASE + UMID + in_quota + ["snow_depth", "weather_code"], inizio, ORE, 18)
+    d = {v: riempi(a) for v, a in d.items()}
+    gla, glo = np.meshgrid([41.5, 45, 48.5], [9, 14, 19], indexing="ij")
+    g, _ = scarica(gla.ravel(), glo.ravel(), GEN["nome"], QUOTE, inizio, ORE, 0)
+    alt = np.stack([riempi(g[v]).mean(1) for v in QUOTE], 1)
+
+    for dd in (d, d2):
+        controlla("temperatura", dd["temperature_2m"], -50, 50)
+        controlla("vento", dd["wind_speed_10m"], 0, 90)
+        controlla("pioggia", dd["precipitation"], 0, 300)
+    for a in (alt, alt2):
+        if not (np.diff(a, axis=1) > 0).all():
+            raise SystemExit("Quote dei livelli non valide.")
+
+    def superficie(dd, quota, forma):
+        c = {v: dd[v].reshape(-1, *forma) for v in BASE}
+        u, v = uv(c["wind_speed_10m"], c["wind_direction_10m"])
+        t0 = c["temperature_2m"] + 6.5e-3 * quota.reshape(forma)        # riportata al livello del mare
+        return [byte((t0 + 25) * 4), byte(np.sqrt(c["precipitation"]) * 50), byte(u * 5 + 128), byte(v * 5 + 128)]
+
+    F, F2 = (19, 27), (36, 36)
+    coperto = np.zeros((ORE, *F), np.uint8)         # quinta colonna, riservata
+    salva(affianca(superficie(d, q, F) + [coperto]), dest / "meteo.png")
+    salva(affianca(superficie(d2, q2, F2)), dest / "istria-meteo.png")
+    salva(nuvole(d, alt, q.reshape(F), F), dest / "nuvole.png")
+    salva(nuvole(d2, alt2, q2.reshape(F2), F2), dest / "istria-nuvole.png")
+
+    campi = []
+    for p in LIV_VENTO:
+        u, v = uv(d[f"wind_speed_{p}hPa"], d[f"wind_direction_{p}hPa"])
+        campi += [byte(u * 1.8 + 128), byte(v * 1.8 + 128), byte((d[f"temperature_{p}hPa"] + 80) * 2)]
+    campi.append(byte(d["weather_code"]))
+    salva(affianca([c.reshape(ORE, *F) for c in campi]), dest / "quota.png")
+    salva(byte(limite_neve(d["snow_depth"][12].reshape(F), q.reshape(F)) / 20)[::-1].copy(), dest / "neve.png")
+
+    k = int(np.argmin((punti(IST)[0] - MEDULIN[0]) ** 2 + (punti(IST)[1] - MEDULIN[1]) ** 2))
+    meta = dict(inizio=inizio.astimezone(ROMA).isoformat(), scaricato=dt.datetime.now(ROMA).isoformat(timespec="minutes"),
+                ore=ORE, ore_istria=n2, raffiche_medulin=[round(float(x), 1) for x in d2["wind_gusts_10m"][:, k]])
+    (dest / "meta.json").write_text(json.dumps([meta]), encoding="utf-8")
+    print(f"Fatto: previsione da {meta['inizio']}, Istria dettagliata per {n2} ore.")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "sito")

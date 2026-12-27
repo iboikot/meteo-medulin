@@ -1,0 +1,38 @@
+name: Aggiorna la mappa
+
+on:
+  schedule:
+    # Orari UTC: 6:17 e 18:17 in Italia d'inverno, 7:17 e 19:17 d'estate
+    - cron: "17 5 * * *"
+    - cron: "17 17 * * *"
+  workflow_dispatch:      # pulsante "Run workflow"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pagine
+  cancel-in-progress: false
+
+jobs:
+  aggiorna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.online.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install numpy pillow
+      - name: Scarica la previsione
+        run: python strumenti/aggiorna.py sito
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: sito
+      - id: online
+        uses: actions/deploy-pages@v5
