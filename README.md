@@ -37,4 +37,4 @@ La pagina non si apre con un doppio clic dal computer: il browser blocca i file 
 
 ## Fonti
 
-Meteo: Open-Meteo, modelli ICON-EU e ICON-D2 del DWD (CC BY 4.0). Immagine: Sentinel-2 cloudless, https://s2maps.eu, di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati 2016 e 2017 (CC BY 4.0). Luci notturne: NASA Black Marble 2016. Rilievo: Terrain Tiles.
+Meteo: Open-Meteo, modelli ICON-EU e ICON-D2 del DWD (CC BY 4.0). Immagine: Sentinel-2 cloudless, https://s2maps.eu, di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati 2016 e 2017 (CC BY 4.0). Luci notturne: NASA Black Marble 2016. Rilievo: Terrain Tiles. Stelle e costellazioni: d3-celestial di Olaf Frohn (licenza BSD, in `sito/LICENZA-stelle.txt`).

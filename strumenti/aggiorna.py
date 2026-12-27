@@ -225,7 +225,8 @@ def main(dest):
     F, F2 = (19, 27), (36, 36)
     coperto = np.zeros((ORE, *F), np.uint8)         # quinta colonna, riservata
     salva(affianca(superficie(d, q, F) + [coperto]), dest / "meteo.png")
-    salva(affianca(superficie(d2, q2, F2)), dest / "istria-meteo.png")
+    raffiche = byte(d2["wind_gusts_10m"].reshape(-1, *F2) * 4)
+    salva(affianca(superficie(d2, q2, F2) + [raffiche]), dest / "istria-meteo.png")
     salva(nuvole(d, alt, q.reshape(F), F), dest / "nuvole.png")
     salva(nuvole(d2, alt2, q2.reshape(F2), F2), dest / "istria-nuvole.png")
 
