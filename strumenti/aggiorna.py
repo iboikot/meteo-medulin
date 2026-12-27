@@ -5,20 +5,19 @@ Servono solo numpy e pillow. Se qualcosa non torna lo script si ferma con un
 errore: il sito online resta quello dell'aggiornamento precedente.
 """
 import datetime as dt
+import http.client
 import json
 import pathlib
 import sys
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from zoneinfo import ZoneInfo
 
 import numpy as np
 from PIL import Image
 
 ROMA = ZoneInfo("Europe/Rome")
-API = "https://api.open-meteo.com/v1/forecast"
+SERVER, PERCORSO = "api.open-meteo.com", "/v1/forecast"
 MEDULIN = (44.82, 13.93)
 ORE = 120              # durata della previsione generale
 ORE_D2 = 72            # ore chieste a ICON-D2: valgono quelle con dati
@@ -36,22 +35,44 @@ UMID = [f"relative_humidity_{p}hPa" for p in LIV]
 QUOTE = [f"geopotential_height_{p}hPa" for p in LIV]
 
 
+connessione = None
+
+
+def leggi(percorso):
+    """GET sulla stessa connessione: aprirne una nuova ogni volta spesso va a vuoto."""
+    global connessione
+    if connessione is None:
+        c = http.client.HTTPSConnection(SERVER, timeout=10)
+        c.connect()
+        c.sock.settimeout(90)
+        connessione = c
+    connessione.request("GET", percorso, headers={"User-Agent": "meteo-medulin", "Connection": "keep-alive"})
+    r = connessione.getresponse()
+    return r.status, r.read()
+
+
 def chiedi(params):
-    """Una richiesta, con attese crescenti se il servizio è occupato."""
-    url = API + "?" + urllib.parse.urlencode(params, safe=",:")
-    for tentativo in range(9):
+    """Una richiesta: riprova presto se cade la rete, con calma se il servizio è occupato."""
+    global connessione
+    percorso = PERCORSO + "?" + urllib.parse.urlencode(params, safe=",:")
+    rete = occupato = 0
+    while rete < 25 and occupato < 8:
         try:
-            with urllib.request.urlopen(url, timeout=90) as r:
-                j = json.load(r)
-            return j if isinstance(j, list) else [j]
-        except urllib.error.HTTPError as e:
-            testo = e.read().decode(errors="replace")[:200]
-            if e.code != 429 and e.code < 500:
-                raise SystemExit(f"Richiesta rifiutata ({e.code}): {testo}")
-            motivo = f"{e.code} {testo}"
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
-            motivo = str(e)
-        attesa = min(600, 30 * 2 ** tentativo)
+            stato, corpo = leggi(percorso)
+            if stato == 200:
+                j = json.loads(corpo)
+                return j if isinstance(j, list) else [j]
+            testo = corpo.decode(errors="replace")[:200]
+            if stato != 429 and stato < 500:
+                raise SystemExit(f"Richiesta rifiutata ({stato}): {testo}")
+            motivo, attesa = f"{stato} {testo}", min(600, 30 * 2 ** occupato)
+            occupato += 1
+        except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:
+            if connessione is not None:
+                connessione.close()
+            connessione = None
+            motivo, attesa = str(e) or type(e).__name__, min(30, 3 + 2 * rete)
+            rete += 1
         print(f"  attendo {attesa} s: {motivo}", flush=True)
         time.sleep(attesa)
     raise SystemExit("Open-Meteo non risponde: riproverò al prossimo aggiornamento.")
