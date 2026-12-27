@@ -155,13 +155,11 @@ def previsione(sito, dove):
     """Le prime 25 ore della previsione in linea, che comincia a mezzanotte di oggi."""
     meta = json.loads((sito / "meta.json").read_text())[0]
     n2 = min(ORE, meta["ore_istria"])
-    for nome, righe in (("meteo", 19 * ORE), ("nuvole", 19 * ORE), ("quota", 19 * ORE), ("istria-meteo", 36 * n2), ("istria-nuvole", 36 * n2), ("onde", None), ("neve", 0)):
+    for nome, righe in (("meteo", 19 * ORE), ("nuvole", 19 * ORE), ("quota", 19 * ORE), ("istria-meteo", 36 * n2), ("istria-nuvole", 36 * n2), ("onde", 19 * ORE), ("istria-onde", 11 * ORE), ("neve", 0)):
         f = sito / f"{nome}.png"
         if not f.exists():
             continue
         im = Image.open(f)
-        if righe is None:
-            righe = im.height // meta["ore"] * ORE
         im.crop((0, 0, im.width, righe or im.height)).save(dove / f"{nome}.png", optimize=True)
     meta.update(ore=ORE, ore_istria=n2, raffiche_medulin=meta["raffiche_medulin"][:n2])
     (dove / "meta.json").write_text(json.dumps([meta]))
