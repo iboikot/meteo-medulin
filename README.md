@@ -21,7 +21,7 @@ Alcuni computer la nascondono. Premi **Add file**, poi **Create new file**, scri
 
 - **Ogni 60 giorni senza modifiche** GitHub sospende gli aggiornamenti programmati e ti avvisa. Per riattivarli: **Actions**, **Aggiorna la mappa**, **Enable workflow**.
 - **Se un aggiornamento fallisce** la mappa resta online con la previsione precedente. Dopo 30 ore la pagina mostra un avviso.
-- **Chiamate a Open-Meteo**: ogni aggiornamento ne usa circa 4.500, il limite gratuito è 10.000 al giorno. Se la previsione ha meno di 8 ore un nuovo avvio non la riscarica, quindi si può avviare anche da fuori senza rischi.
+- **Chiamate a Open-Meteo**: ogni aggiornamento ne usa circa 4.550, il limite gratuito è 10.000 al giorno. Se la previsione ha meno di 8 ore un nuovo avvio non la riscarica, quindi si può avviare anche da fuori senza rischi.
 - **Macchina del tempo**: le giornate passate stanno nel ramo `archivio`, scritto dagli aggiornamenti. Non cancellarlo: le immagini radar non si possono recuperare.
 - **Solo uso non commerciale**: niente pubblicità né abbonamenti, altrimenti serve un piano a pagamento di Open-Meteo.
 - **Lascia i crediti** in fondo alla pagina: sono richiesti dalle licenze dei dati.

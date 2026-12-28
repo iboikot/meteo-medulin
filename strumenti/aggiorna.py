@@ -271,7 +271,7 @@ def main(dest):
     print("Area generale, ICON-EU")
     la, lo = punti(GEN)
     in_quota = [f"{c}_{p}hPa" for p in LIV_VENTO for c in ("wind_speed", "wind_direction", "temperature")]
-    d, q = scarica(la, lo, GEN["nome"], BASE + UMID + in_quota + ["snow_depth", "weather_code"], inizio, ORE, 18)
+    d, q = scarica(la, lo, GEN["nome"], BASE + UMID + in_quota + ["snow_depth", "weather_code", "pressure_msl"], inizio, ORE, 18)
     d = {v: riempi(a) for v, a in d.items()}
     gla, glo = np.meshgrid([41.5, 45, 48.5], [9, 14, 19], indexing="ij")
     g, _ = scarica(gla.ravel(), glo.ravel(), GEN["nome"], QUOTE, inizio, ORE, 0)
@@ -292,8 +292,9 @@ def main(dest):
         return [byte((t0 + 25) * 4), byte(np.sqrt(c["precipitation"]) * 50), byte(u * 5 + 128), byte(v * 5 + 128)]
 
     F, F2 = (19, 27), (36, 36)
-    coperto = np.zeros((ORE, *F), np.uint8)         # quinta colonna, riservata
-    salva(affianca(superficie(d, q, F) + [coperto]), dest / "meteo.png")
+    controlla("pressione", d["pressure_msl"], 900, 1080)
+    p = np.rint((d["pressure_msl"].reshape(ORE, *F) - 900) * 100).astype(int)     # centesimi di hPa in due colonne
+    salva(affianca(superficie(d, q, F) + [(p >> 8).astype(np.uint8), (p & 255).astype(np.uint8)]), dest / "meteo.png")
     raffiche = byte(d2["wind_gusts_10m"].reshape(-1, *F2) * 4)
     salva(affianca(superficie(d2, q2, F2) + [raffiche]), dest / "istria-meteo.png")
     salva(nuvole(d, alt, q.reshape(F), F), dest / "nuvole.png")
