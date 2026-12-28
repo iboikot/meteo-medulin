@@ -105,7 +105,7 @@ input{accent-color:var(--a)}
 <p id="cap" aria-live="polite" hidden></p><section class="box" id="hud" hidden><b></b><span></span></section><button class="box" id="back" hidden>Mostra comandi</button>
 <section class="box" id="bar">
 <div class="row r1"><button id="play" aria-label="Pausa"></button><div id="wq"><span id="when"></span><button id="opz" aria-label="Opzioni"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button id="ora0" title="Riporta la mappa all'ora attuale">Torna a ora</button></div><div id="tl"><canvas id="tc"></canvas><input id="hour" type="range" min="0" max="119" step="0.05" value="0" aria-label="Ora della previsione"></div></div>
-<div class="row r2"><span class="ly"><label><input type="checkbox" id="cC" checked>Nuvole</label><label><input type="checkbox" id="cR" checked>Pioggia e neve</label><label><input type="checkbox" id="cW" checked>Vento</label><label><input type="checkbox" id="cJ">Vento in quota</label></span><input type="checkbox" id="cN" checked hidden><button id="opt" aria-expanded="false">Opzioni</button></div>
+<div class="row r2"><span class="ly"><label><input type="checkbox" id="cC" checked>Nuvole</label><label><input type="checkbox" id="cR" checked>Pioggia e neve</label><label><input type="checkbox" id="cW" checked>Vento</label><label><input type="checkbox" id="cJ">Vento in quota</label><label><input type="checkbox" id="cL" checked>Costa</label></span><input type="checkbox" id="cN" checked hidden><button id="opt" aria-expanded="false">Opzioni</button></div>
 <div class="row r3"><label>Velocità <select id="speed"><option value=".25">15 min/s</option><option value=".5" selected>30 min/s</option><option value="1.5">1,5 h/s</option><option value="4">4 h/s</option></select></label>
 <label>Altezze <input type="range" id="exag" min="1" max="20" step="1" value="10"><output id="exT">×10</output></label>
 <label>Qualità <select id="q"><option value="auto">Automatica</option><option value="2">Alta</option><option value="1">Media</option><option value="0">Bassa</option></select></label><button id="help" aria-expanded="false" aria-controls="hint">Comandi</button><button id="fon" aria-expanded="false" aria-controls="cred">Fonti</button></div>
@@ -591,6 +591,35 @@ function oraPanel(){if(!ora)return;const top=$('side').scrollTop,M=AD?['Monte Ko
 function oraDraw(w,h){if(!ora||!AD)return;const used=[],near_=V.r<1.35;const M0=lv.set(X(13.93),(ground(X(13.93),Z(44.82))+100)*sc,Z(44.82)).project(cam);used.push([(M0.x+1)/2*w+38,(1-M0.y)/2*h,96]);for(const u of alU)used.push([u[0],u[1],u[2]*2]);const put=(e,lo,la,W_,dy=0)=>{const x=X(lo),z=Z(la);lv.set(x,(ground(x,z)+100)*sc,z).project(cam);const a=(lv.x+1)/2*w,b=(1-lv.y)/2*h+dy;let ok=near_&&lv.z<1&&a>0&&a<w&&b>0&&b<h&&!sotto(a,b,W_/2);if(ok)for(const u of used)if(Math.abs(u[0]-a)<(u[2]+W_)/2&&Math.abs(u[1]-b)<27){ok=false;break;}if(ok)used.push([a,b,W_]);e.style.opacity=ok?1:0;e.style.transform=`translate(${a}px,${b}px) translate(-50%,-50%)`;};
  for(const s of AD.stazioni){put(s.e,s[1],s[2],V.r<.7?150:92,s[0]==='Monte Kope'?31:0);if(s.r)s.r.style.transform=`rotate(${s[5]+180+V.th/RD}deg)`;s.e.classList.toggle('nm',V.r<.7);}for(const s of AD.mare)put(s.e,s[1]-.12,s[2]-.05,84);}
 
+/* ---- linea di costa: un nastro sottile disegnato dopo le nuvole, chiaro sullo scuro e scuro sul chiaro ---- */
+let costaM=null;
+function costaCrea(){
+ const isole=(H,w,h,kmq)=>{ // mare vero (macchie d'acqua grandi) e isole abbastanza estese; il resto si ignora
+  const s=new Uint8Array(w*h),c=new Uint8Array(w*h),st=new Int32Array(w*h);for(let i=0;i<s.length;i++)s[i]=H[i]<=0?1:0;
+  const giro=(v,min)=>{c.fill(0);for(let i=0;i<s.length;i++){if(c[i]||s[i]!==v)continue;let n=0,q=0;st[n++]=i;c[i]=1;while(q<n){const p=st[q++],x=p%w;for(const o of[x>0?p-1:-1,x<w-1?p+1:-1,p-w,p+w])if(o>=0&&o<s.length&&!c[o]&&s[o]===v){c[o]=1;st[n++]=o;}}if(n*kmq<min)for(let k=0;k<n;k++)s[st[k]]=1-v;}};
+  giro(1,900);giro(0,kmq>.3?5:.25);const f=new Float32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let a=0,b=0;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const k=(2-Math.abs(i))*(2-Math.abs(j));a+=k*s[clamp(y+j,0,h-1)*w+clamp(x+i,0,w-1)];b+=k;}f[y*w+x]=a/b-.5;}return f;};
+ const A=[],B=[];
+ const passa=(H,w,h,b,kmq,salta)=>{const f=isole(H,w,h,kmq),P=(x,y)=>[mix(b[0],b[2],x/(w-1)),mix(b[1],b[3],y/(h-1))],t=(a,c)=>a/(a-c);
+  for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){const i=y*w+x,a=f[i],c=f[i+1],d=f[i+w+1],e=f[i+w],n=(a>0)+(c>0)+(d>0)+(e>0);if(!n||n===4)continue;
+   const L=[];if(a>0!==c>0)L.push(P(x+t(a,c),y));if(c>0!==d>0)L.push(P(x+1,y+t(c,d)));if(d>0!==e>0)L.push(P(x+1-t(d,e),y+1));if(e>0!==a>0)L.push(P(x,y+1-t(e,a)));
+   for(let k=0;k+1<L.length;k+=2){const p=L[k],q=L[k+1];if(salta&&salta(p)&&salta(q))continue;A.push(p[0],ground(p[0],p[1])+12,p[1]);B.push(q[0],ground(q[0],q[1])+12,q[1]);}}};
+ passa(H,GW,GH,[-AX,-1,AX,1],1,p=>p[0]>BX[0]&&p[0]<BX[2]&&p[1]>BX[1]&&p[1]<BX[3]);passa(H2,G2,G2,BX,.026,null);
+ const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([0,-1,0,1,-1,0,1,1,0,0,1,0]),3));g.setIndex([0,1,2,0,2,3]);g.setAttribute('a',new THREE.InstancedBufferAttribute(new Float32Array(A),3));g.setAttribute('b',new THREE.InstancedBufferAttribute(new Float32Array(B),3));g.instanceCount=A.length/3;
+ const m=new THREE.ShaderMaterial({uniforms:{uS:U.uS,uDay:U.uDay,uGold:U.uGold,uC:U.uC,uK:U.uK,uCl:U.uCl,uMode:U.uMode,uRis:{value:new THREE.Vector2(1,1)},uLar:{value:1}},transparent:true,depthWrite:false,side:THREE.DoubleSide,
+ vertexShader:`attribute vec3 a,b;uniform float uS,uLar;uniform vec2 uRis;varying float vY;varying vec4 vC;
+void main(){vec4 p=projectionMatrix*viewMatrix*vec4(a.x,a.y*uS,a.z,1.),q=projectionMatrix*viewMatrix*vec4(b.x,b.y*uS,b.z,1.);
+ if(p.w<.003||q.w<.003){gl_Position=vec4(2.,2.,2.,1.);return;}
+ vec2 d=(q.xy/q.w-p.xy/p.w)*uRis;float l=length(d);d=l>1e-4?d/l:vec2(1.,0.);vec4 r=mix(p,q,position.x);vec2 n=vec2(-d.y,d.x);
+ r.xy+=(n*position.y*uLar+d*(position.x-.5)*.5)*2./uRis*r.w;r.z-=.0012*r.w*min(1.,r.w);vY=position.y;vC=r;gl_Position=r;}`,
+ fragmentShader:`uniform sampler2D uC;uniform float uDay,uGold,uK,uCl,uMode,uLar;varying float vY;varying vec4 vC;
+void main(){vec2 u=vC.xy/vC.w*.5+.5;vec4 c=vec4(0.);if(uCl>.5){for(int i=-1;i<2;i++)for(int j=-1;j<2;j++)c+=texture2D(uC,u+vec2(i,j)*.006);c*=uK/9.;}
+ float fondo=(uMode<.5?.24:uMode>4.5&&uMode<5.5?.26:.46)*mix(.3,1.,uDay),L=dot(c.rgb,vec3(.3,.59,.11))+fondo*(1.-c.a);
+ vec3 chiaro=mix(vec3(.42,.80,1.),mix(vec3(.72,.97,1.),vec3(1.,.84,.42),uGold),uDay),scuro=mix(vec3(.0,.13,.36),vec3(.20,.05,.24),uGold);
+ float k=smoothstep(.50,.66,L);vec3 col=mix(chiaro,scuro,k),al=mix(scuro*.35,vec3(1.),k*.8);
+ float r=abs(vY)*uLar,lin=1.-smoothstep(uLar*.36,uLar*.36+1.,r),alo=(1.-smoothstep(uLar*.3,uLar,r))*.38;
+ float f=mix(.62,1.,smoothstep(.1,.6,c.a))*mix(.8,1.,uDay);gl_FragColor=vec4(mix(al,col,lin),max(lin,alo)*f);}`});
+ costaM=new THREE.Mesh(g,m);costaM.frustumCulled=false;const s=new THREE.Scene();s.add(costaM);costaM.userData.s=s;}
+function costaDraw(w,h){if(!$('cL').checked||win)return;if(!costaM)costaCrea();const p=ren.getPixelRatio(),u=costaM.material.uniforms;u.uRis.value.set(w*p,h*p);u.uLar.value=(w>760?2.3:2)*p*mix(1.25,.72,clamp(V.r/2,0,1));ren.render(costaM.userData.s,cam);}
 /* ---- mare: onde previste ---- */
 const WX=13,WY=11,wvA=new Uint8Array(NX*(NY+WY)*4);let wv=null,wv2=null,tWv,mareOn=false;
 const MARE=[['Medulin',13.93,44.72],['Rovigno',13.5,45.08],['Parenzo',13.4,45.25],['Quarnaro',14.2,44.9],['Lussino',14.3,44.45],['Golfo di Trieste',13.55,45.6],['Largo di Ancona',13.9,43.95],['Largo di Venezia',12.9,45.2],['Largo di Zara',14.6,43.95]];
@@ -738,7 +767,7 @@ let altDrag=false;
 const LG=[0,['Temperatura (°C)',['#5c339e','#2954cc','#40adee','#ccf2fa','#4dc285','#f2de4d','#f28029','#cc2129'],['−20','−10','−3','0','5','12','18','26']],['Pioggia e neve (mm/h)',['#73bfff','#1f66f2','#1abf66','#fadb33','#eb382e'],['0,2','1','2,5','5','10']],['Vento (km/h)',['#33599e','#33b3b8','#9ed959','#facc38','#e0334d'],['4','18','32','50','80']],['Raffiche (km/h)',['#33599e','#33b3b8','#9ed959','#facc38','#e0334d'],['6','29','52','81','128']],['Pioggia e neve dal radar',['#7ab8ff','#3b82f0','#22b573','#f4d13d','#f0672c','#c02bd0'],['debole','moderata','forte']],['Altezza delle onde (m)',['#1a4080','#218cbf','#6bcc8c','#fad142','#ed5c33','#9e1f80'],['0','0,5','1,2','2,5','4','6']]];
 function setMode(m){if(GG&&m===2)m=5;mode=m;document.querySelectorAll('#maps [data-m]').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.m===(GG&&m===5?2:m)));const g=LG[m],l=$('leg');l.hidden=!g;if(g){l.children[0].textContent=g[0];l.children[1].style.background=`linear-gradient(90deg,${g[1]})`;l.children[2].innerHTML=g[2].map(x=>`<span>${x}</span>`).join('');l.classList.toggle('nv',m===2||m===5);}}
 document.querySelectorAll('#maps [data-m]').forEach(b=>b.onclick=()=>{if(bora||mareOn)closeSide();setMode(+b.dataset.m)});
-const setN=v=>{$('cN').checked=v;$('bN').setAttribute('aria-pressed',v);try{localStorage.setItem('nomi',v?1:0)}catch(e){}};try{if(localStorage.getItem('nomi')==='0')setN(false)}catch(e){}$('bN').onclick=e=>{e.currentTarget.blur();setN(!$('cN').checked)};
+try{if(localStorage.getItem('costa')==='0')$('cL').checked=false}catch(e){}$('cL').addEventListener('change',()=>{try{localStorage.setItem('costa',$('cL').checked?1:0)}catch(e){}});const setN=v=>{$('cN').checked=v;$('bN').setAttribute('aria-pressed',v);try{localStorage.setItem('nomi',v?1:0)}catch(e){}};try{if(localStorage.getItem('nomi')==='0')setN(false)}catch(e){}$('bN').onclick=e=>{e.currentTarget.blur();setN(!$('cN').checked)};
 $('bO').onclick=e=>{e.target.blur();openOra()};$('rP').onclick=()=>{ora.p=!ora.p;if(ora.p&&ora.f>=RQ.length-1)ora.f=0;rI();};$('rT').oninput=e=>{ora.p=false;ora.f=+e.target.value;oraFrame();rI();};$('rX').onclick=()=>closeOra();
 $('bK').onclick=e=>{e.target.blur();if(col){closeSide();return;}if(pick){pick=false;$('cap').hidden=true;return;}closeWin();closeSide();pick='col';$('cap').textContent="Tocca un punto della mappa per vedere l'aria che ha sopra.";$('cap').style.opacity=1;$('cap').hidden=false;};$('bR').onclick=e=>{e.target.blur();sideBtn==='bR'?closeSide():openVer()};
 $('bW').onclick=e=>{e.target.blur();win?closeWin():openWin()};$('bE').onclick=e=>{e.target.blur();mareOn?closeSide():openMare()};$('bM').onclick=e=>{e.target.blur();sideBtn==='bM'?closeSide():openTempo()};$('bV').onclick=e=>{e.target.blur();sideBtn==='bV'?closeSide():votes()};$('bB').onclick=e=>{e.target.blur();bora?closeSide():openBora()};
@@ -802,7 +831,7 @@ function draw(){const[w,h]=size();sample();skyStep();sun();
  U.uInv.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).invert();
  if($('cC').checked&&!ora){ren.setRenderTarget(rtD);ren.clear();ren.render(qc,cam);quad.material=mats.cloud;ren.setRenderTarget(rtC);ren.render(qs,cam);}
  ren.setRenderTarget(null);ren.clear();quad.material=mats.sky;ren.render(qs,cam);if(sky&&NIGHT.value>.05)ren.render(sky,cam);ren.render(scene,cam);
- if($('cC').checked&&!ora){quad.material=mats.post;ren.render(qs,cam);}oraDraw(w,h);alDraw(w,h);mareDraw(w,h);colDraw(w,h);labels(w,h);starLabels(w,h);}
+ if($('cC').checked&&!ora){quad.material=mats.post;ren.render(qs,cam);}costaDraw(w,h);oraDraw(w,h);alDraw(w,h);mareDraw(w,h);colDraw(w,h);labels(w,h);starLabels(w,h);}
 function frame(now){requestAnimationFrame(frame);const raw=now-last,dt=clamp(raw/1000,0,.06);last=now;
  if(play){hour+=dt*+$('speed').value;if(hour>=NT-1)hour=0;}
  U.uT.value=now/1000%3600;oraStep(dt);alStep(now);keyStep(dt);if(tour)tourStep(dt);if(pilot)pilotStep(dt);storm(dt);sound();if(fly){fly.t=Math.min(1,fly.t+dt/1.6);const t=fly.t,s=t*t*(3-2*t);for(const k in fly.b)V[k]=mix(fly.a[k],fly.b[k],s);if(t>=1)fly=null;applyCam();}
