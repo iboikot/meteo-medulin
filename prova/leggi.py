@@ -10,10 +10,6 @@ with sync_playwright() as p:
     def apri(q):
         g.goto(U+q,wait_until='commit');g.wait_for_selector('#load',state='detached',timeout=170000)
     J=g.evaluate
-    apri('')
-    print(n,'OGGI',J("[document.querySelector('#when').textContent,document.querySelector('#over').textContent,document.querySelector('#bE').hidden,document.querySelector('#bM').hidden]"))
-    J("document.querySelector('#bE').click()");g.wait_for_timeout(6000);print(n,'MARE',J("[document.querySelector('#side').textContent.slice(0,260),document.querySelectorAll('#seaL span').length,[...document.querySelectorAll('#seaL span')].filter(e=>e.style.opacity==1).map(e=>e.textContent).join()]"))
-    J("document.querySelector('#sx').click()");J("document.querySelector('#bM').click()");print(n,'ELENCO',J("[...document.querySelectorAll('.gg')].map(e=>e.textContent)"))
-    J("[...document.querySelectorAll('.gg')].pop().click()");g.wait_for_url('**giorno=**');g.wait_for_selector('#load',state='detached',timeout=170000);g.wait_for_timeout(6000)
+    apri('?giorno=2026-12-27');g.wait_for_timeout(6000)
     print(n,'PASSATO',g.url[-20:],J("[document.body.className,document.title,document.querySelector('#mom').textContent,document.querySelector('#over').textContent,document.querySelector('#leg').textContent,document.querySelector('#leg').className,document.querySelector('#cap').textContent,document.querySelector('#ora0').textContent]"))
 sys.stdout.flush();os._exit(0)

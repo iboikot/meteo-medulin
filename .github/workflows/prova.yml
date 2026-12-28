@@ -15,5 +15,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -q playwright
       - run: python -m playwright install --with-deps chromium webkit > /dev/null
-      - run: timeout 230 python -u prova/leggi.py chromium || true
       - run: timeout 330 python -u prova/leggi.py webkit || true
