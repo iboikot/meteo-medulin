@@ -147,7 +147,7 @@ def misure(giorno):
 
 
 def previsione(sito, dove):
-    """Le prime 25 ore della previsione in linea, che comincia a mezzanotte di oggi."""
+    """Le prime 25 ore della previsione in linea, che comincia alla mezzanotte del giorno in cui è stata scaricata."""
     meta = json.loads((sito / "meta.json").read_text())[0]
     n2 = min(ORE, meta["ore_istria"])
     for nome, righe in (("meteo", 19 * ORE), ("nuvole", 19 * ORE), ("quota", 19 * ORE), ("istria-meteo", 36 * n2), ("istria-nuvole", 36 * n2), ("onde", 19 * ORE), ("istria-onde", 11 * ORE), ("neve", 0)):
@@ -220,9 +220,9 @@ def main(sito):
     elenco = {x["giorno"]: x for x in json.loads(f.read_text())} if f.exists() else {}
     oggi = dt.datetime.now(ROMA).date()
     inizio = dt.datetime.fromisoformat(json.loads((sito / "meta.json").read_text())[0]["inizio"]).astimezone(ROMA).date()
-    if inizio == oggi:
-        (arch / str(oggi)).mkdir(exist_ok=True)
-        previsione(sito, arch / str(oggi))
+    if 0 <= (oggi - inizio).days <= 1:
+        (arch / str(inizio)).mkdir(exist_ok=True)
+        previsione(sito, arch / str(inizio))
     for g in (oggi - dt.timedelta(1), oggi):
         dove = arch / str(g)
         if not (dove / "meta.json").exists():

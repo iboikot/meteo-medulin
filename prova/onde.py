@@ -1,4 +1,4 @@
-"""Onde previste e temperatura del mare, da Open-Meteo Marine (circa 230 chiamate).
+"""Onde previste e temperatura del mare, da Open-Meteo Marine (circa 222 chiamate).
 
 Scrive onde.png (tutta l'area) e istria-onde.png (riquadro dell'Istria): cinque
 colonne per ora, cioè altezza, direzione (due componenti), periodo, temperatura.
@@ -19,6 +19,9 @@ VAR = ["wave_height", "wave_direction", "wave_period", "sea_surface_temperature"
 # Punti di mare della griglia generale (sud in basso) e di quella dell'Istria
 GEN = (np.linspace(40.5, 49.5, 19), np.linspace(7.5, 20.5, 27))
 IST = (np.linspace(44.2, 45.7, 11), np.linspace(13, 15, 13))
+# Quali punti sono mare (un bit ciascuno, dopo il primo): gli altri non hanno dati e non si chiedono
+MARE = {"onde": 0x38ffc2639fe03e77f03fcef80ff1ce07f83f81fc07e03c003c1f000007e00000e800000c000000000000000000000000000000000000000000000000000000000,
+        "istria-onde": 0xffffffffffffb7ffbe7de36f0c7803c00f00}
 
 
 def chiedi(params):
@@ -42,7 +45,7 @@ def scarica(griglia, inizio, ore, mare):
     la, lo = (a.ravel() for a in np.meshgrid(*griglia, indexing="ij"))
     D = np.full((len(VAR), ore, len(la)), np.nan)
     f = lambda t: t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
-    idx = [i for i in range(len(la)) if mare(la[i], lo[i])]
+    idx = [i for i, b in enumerate(bin(mare)[3:]) if b == "1"]
     for s in range(0, len(idx), 45):
         q = idx[s:s + 45]
         r = chiedi(dict(latitude=",".join(f"{la[i]:.4f}" for i in q), longitude=",".join(f"{lo[i]:.4f}" for i in q),
@@ -64,10 +67,10 @@ def completa(a, la, lo):
     return a[:, np.flatnonzero(ok)[d.argmin(1)]]
 
 
-def crea(dest, inizio, ore, mare=lambda la, lo: True):
+def crea(dest, inizio, ore):
     B = lambda x: np.clip(np.rint(x), 0, 255).astype(np.uint8)
     for nome, g in (("onde", GEN), ("istria-onde", IST)):
-        D, la, lo = scarica(g, inizio, ore, mare)
+        D, la, lo = scarica(g, inizio, ore, MARE[nome])
         print(f"  {nome}: {int((~np.isnan(D[0, 5])).sum())} punti di mare su {len(la)}, onda massima {np.nanmax(D[0]):.1f} m")
         h, d, p, t = (completa(x, la, lo) for x in D)
         a = np.radians(d)
