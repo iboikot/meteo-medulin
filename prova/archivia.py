@@ -98,39 +98,34 @@ def immagine(chiave, X, Y):
 
 
 def radar(dove, giorno):
-    """Aggiunge le immagini che mancano: il mosaico resta in rete solo 24 ore."""
-    f, j = dove / "radar.png", dove / "radar.json"
-    tempi = json.loads(j.read_text()) if j.exists() else []
-    vecchie = np.asarray(Image.open(f)).reshape(-1, RH, RW) if tempi else np.zeros((0, RH, RW), np.uint8)
-    inizio = dt.datetime.combine(giorno, dt.time(), ROMA).astimezone(UTC)
+    """Aggiunge le immagini che mancano (una ogni mezz'ora): il mosaico resta in rete solo 24 ore."""
+    d, j = dove / "radar", dove / "radar.json"
+    d.mkdir(exist_ok=True)
+    tempi = {int(f.stem) for f in d.glob("*.png")}
+    t = dt.datetime.combine(giorno, dt.time(), ROMA).astimezone(UTC)
     fine = dt.datetime.combine(giorno + dt.timedelta(1), dt.time(), ROMA).astimezone(UTC)
     ora = dt.datetime.now(UTC)
-    vuole, t = [], inizio
+    vuole = []
     while t <= fine:
         if int(t.timestamp()) not in tempi and ora - dt.timedelta(hours=23, minutes=50) < t < ora - dt.timedelta(minutes=12):
             vuole.append(t)
         t += dt.timedelta(minutes=PASSO)
-    if not vuole:
-        return tempi, vecchie
-    X, Y = griglia()
+    if vuole:
+        X, Y = griglia()
 
-    def una(t):
-        k = t.strftime("%Y/%m/%d/OPERA/COMP/OPERA@%Y%m%dT%H%M@0@DBZH.tiff")
-        try:
-            return int(t.timestamp()), immagine(k, X, Y)
-        except Exception as e:
-            print(f"  radar {t:%d %H:%M}: {e}")
+        def una(t):
+            k = t.strftime("%Y/%m/%d/OPERA/COMP/OPERA@%Y%m%dT%H%M@0@DBZH.tiff")
+            try:
+                Image.fromarray(immagine(k, X, Y), "L").save(d / f"{int(t.timestamp())}.png", optimize=True)
+            except Exception as e:
+                print(f"  radar {t:%d %H:%M}: {e}")
 
-    with cf.ThreadPoolExecutor(6) as p:
-        nuove = [x for x in p.map(una, vuole) if x]
-    tutte = sorted([*zip(tempi, vecchie), *nuove], key=lambda x: x[0])
-    if not tutte:
-        return [], vecchie
-    tempi, A = [t for t, _ in tutte], np.stack([a for _, a in tutte])
-    Image.fromarray(A.reshape(-1, RW), "L").save(f, optimize=True)
+        with cf.ThreadPoolExecutor(6) as p:
+            list(p.map(una, vuole))
+    tempi = sorted(int(f.stem) for f in d.glob("*.png"))
     j.write_text(json.dumps(tempi))
-    print(f"  {giorno}: {len(nuove)} immagini radar nuove, {len(tempi)} in tutto")
-    return tempi, A
+    print(f"  {giorno}: {len(tempi)} immagini radar")
+    return tempi, np.stack([np.asarray(Image.open(d / f"{t}.png")) for t in tempi]) if tempi else np.zeros((0, RH, RW), np.uint8)
 
 
 def misure(giorno):
@@ -246,7 +241,7 @@ def main(sito):
             shutil.rmtree(arch / g, ignore_errors=True)
             del elenco[g]
     f.write_text(json.dumps([elenco[g] for g in sorted(elenco, reverse=True)], ensure_ascii=False), encoding="utf-8")
-    print(f"Archivio: {len(elenco)} giornate, {sum(p.stat().st_size for p in arch.rglob('*.*')) / 1e6:.1f} MB")
+    print(f"Archivio: {len(elenco)} giornate, {sum(p.stat().st_size for p in arch.rglob('*.*') if p.is_file()) / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":
