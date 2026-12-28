@@ -7,12 +7,11 @@ permissions:
 jobs:
   prova:
     runs-on: ubuntu-latest
-    timeout-minutes: 13
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install -q playwright
-      - run: python -m playwright install --with-deps chromium webkit > /dev/null
-      - run: timeout 330 python -u prova/leggi.py webkit || true
+      - run: pip install -q numpy pillow
+      - run: python -u prova/dati.py
