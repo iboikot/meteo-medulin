@@ -21,7 +21,8 @@ Alcuni computer la nascondono. Premi **Add file**, poi **Create new file**, scri
 
 - **Ogni 60 giorni senza modifiche** GitHub sospende gli aggiornamenti programmati e ti avvisa. Per riattivarli: **Actions**, **Aggiorna la mappa**, **Enable workflow**.
 - **Se un aggiornamento fallisce** la mappa resta online con la previsione precedente. Dopo 30 ore la pagina mostra un avviso.
-- **Non aggiungere altri orari** in `aggiorna.yml`: ogni aggiornamento usa circa 4.250 delle 10.000 chiamate gratuite al giorno di Open-Meteo.
+- **Chiamate a Open-Meteo**: ogni aggiornamento ne usa circa 4.500, il limite gratuito è 10.000 al giorno. Se la previsione ha meno di 8 ore un nuovo avvio non la riscarica, quindi si può avviare anche da fuori senza rischi.
+- **Macchina del tempo**: le giornate passate stanno nel ramo `archivio`, scritto dagli aggiornamenti. Non cancellarlo: le immagini radar non si possono recuperare.
 - **Solo uso non commerciale**: niente pubblicità né abbonamenti, altrimenti serve un piano a pagamento di Open-Meteo.
 - **Lascia i crediti** in fondo alla pagina: sono richiesti dalle licenze dei dati.
 
@@ -32,6 +33,8 @@ Alcuni computer la nascondono. Premi **Add file**, poi **Create new file**, scri
 | `sito/` | La pagina, il rilievo e le foto |
 | `strumenti/aggiorna.py` | Scarica la previsione e crea i file per la mappa |
 | `.github/workflows/aggiorna.yml` | Orari e pubblicazione |
+| `strumenti/onde.py` | Onde previste e temperatura del mare |
+| `strumenti/archivia.py`, `archivio.sh` | Salvano le giornate passate |
 | `strumenti/adesso.py` | Raccoglie misure, mare e allerte del DHMZ |
 | `.github/workflows/adesso.yml` | Le aggiorna ogni ora, senza usare Open-Meteo |
 
@@ -39,4 +42,4 @@ La pagina non si apre con un doppio clic dal computer: il browser blocca i file 
 
 ## Fonti
 
-Meteo: Open-Meteo, modelli ICON-EU e ICON-D2 del DWD (CC BY 4.0). Immagine: Sentinel-2 cloudless, https://s2maps.eu, di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati 2016 e 2017 (CC BY 4.0). Luci notturne: NASA Black Marble 2016. Radar: EUMETNET OPERA (CC BY 4.0), letto direttamente dalla mappa. Stazioni, mare e allerte: DHMZ, https://meteo.hr (Otvorena dozvola). Misure dell'aeroporto di Pola: NOAA Aviation Weather Center. Rilievo: Terrain Tiles. Stelle e costellazioni: d3-celestial di Olaf Frohn (licenza BSD, in `sito/LICENZA-stelle.txt`).
+Meteo: Open-Meteo, modelli ICON-EU e ICON-D2 del DWD (CC BY 4.0), onde dai modelli marini di Open-Meteo. Immagine: Sentinel-2 cloudless, https://s2maps.eu, di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati 2016 e 2017 (CC BY 4.0). Luci notturne: NASA Black Marble 2016. Radar: EUMETNET OPERA (CC BY 4.0), letto direttamente dalla mappa. Stazioni, mare e allerte: DHMZ, https://meteo.hr (Otvorena dozvola). Misure dell'aeroporto di Pola: NOAA Aviation Weather Center. Rilievo: Terrain Tiles. Stelle e costellazioni: d3-celestial di Olaf Frohn (licenza BSD, in `sito/LICENZA-stelle.txt`).

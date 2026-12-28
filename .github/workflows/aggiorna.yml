@@ -6,9 +6,14 @@ on:
     - cron: "17 5 * * *"
     - cron: "17 17 * * *"
   workflow_dispatch:      # pulsante "Run workflow"
+    inputs:
+      forza:
+        description: Scarica anche se la previsione ha meno di 8 ore
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write       # solo per il ramo "archivio"
   pages: write
   id-token: write
 
@@ -17,7 +22,34 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # GitHub parte spesso in ritardo e anche altri possono avviare l'aggiornamento:
+  # se la previsione in linea ha meno di 8 ore non si riscarica (limite di Open-Meteo).
+  controllo:
+    runs-on: ubuntu-latest
+    outputs:
+      serve: ${{ steps.eta.outputs.serve }}
+    steps:
+      - id: eta
+        env:
+          FORZA: ${{ inputs.forza }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import datetime as dt, json, os, sys, time, urllib.request
+          serve = True
+          try:
+              u = f"https://iboikot.github.io/meteo-medulin/meta.json?t={time.time():.0f}"
+              s = json.load(urllib.request.urlopen(u, timeout=30))[0]["scaricato"]
+              ore = (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(s)).total_seconds() / 3600
+              serve = ore >= 8
+              print(f"Previsione di {ore:.1f} ore fa", file=sys.stderr)
+          except Exception as e:
+              print("Età sconosciuta:", e, file=sys.stderr)
+          print("serve=" + ("si" if serve or os.environ["FORZA"] == "true" else "no"))
+          PY
+
   aggiorna:
+    needs: controllo
+    if: needs.controllo.outputs.serve == 'si'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment:
@@ -41,12 +73,19 @@ jobs:
             sito/istria-nuvole.png
             sito/quota.png
             sito/neve.png
+            sito/onde.png
+            sito/istria-onde.png
             sito/meta.json
             sito/verifica.json
           key: previsione-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Misure e allerte del DHMZ
         continue-on-error: true
         run: python strumenti/adesso.py sito
+      - name: Macchina del tempo, riprende le giornate salvate
+        run: bash strumenti/archivio.sh prendi
+      - name: Macchina del tempo, aggiunge le ultime ore
+        continue-on-error: true
+        run: python3 strumenti/archivia.py sito && bash strumenti/archivio.sh salva
       - uses: actions/upload-pages-artifact@v5
         with:
           path: sito

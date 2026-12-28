@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write       # solo per il ramo "archivio"
   pages: write
   id-token: write
 
@@ -34,12 +34,20 @@ jobs:
             sito/istria-nuvole.png
             sito/quota.png
             sito/neve.png
+            sito/onde.png
+            sito/istria-onde.png
             sito/meta.json
             sito/verifica.json
           key: previsione-
           restore-keys: previsione-
           fail-on-cache-miss: true
       - run: python3 strumenti/adesso.py sito
+      - run: pip install -q numpy pillow || pip install -q --break-system-packages numpy pillow
+      - name: Macchina del tempo, riprende le giornate salvate
+        run: bash strumenti/archivio.sh prendi
+      - name: Macchina del tempo, aggiunge le ultime ore
+        continue-on-error: true
+        run: python3 strumenti/archivia.py sito && bash strumenti/archivio.sh salva
       - uses: actions/upload-pages-artifact@v5
         with:
           path: sito

@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 from PIL import Image
 
+import onde
+
 ROMA = ZoneInfo("Europe/Rome")
 SERVER, PERCORSO = "api.open-meteo.com", "/v1/forecast"
 MEDULIN = (44.82, 13.93)
@@ -304,6 +306,12 @@ def main(dest):
     campi.append(byte(d["weather_code"]))
     salva(affianca([c.reshape(ORE, *F) for c in campi]), dest / "quota.png")
     salva(byte(limite_neve(d["snow_depth"][12].reshape(F), q.reshape(F)) / 20)[::-1].copy(), dest / "neve.png")
+
+    print("Mare")
+    try:
+        onde.crea(dest, inizio, ORE)
+    except Exception as e:          # un di più: senza onde la mappa esce lo stesso
+        print(f"  senza onde: {e}")
 
     salva_verifica(dest)
     k = int(np.argmin((punti(IST)[0] - MEDULIN[0]) ** 2 + (punti(IST)[1] - MEDULIN[1]) ** 2))
