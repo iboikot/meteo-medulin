@@ -21,10 +21,10 @@ from PIL import Image
 import onde
 
 ROMA = ZoneInfo("Europe/Rome")
-SERVER, PERCORSO = "historical-forecast-api.open-meteo.com", "/v1/forecast"
+SERVER, PERCORSO = "api.open-meteo.com", "/v1/forecast"
 MEDULIN = (44.82, 13.93)
 ORE = 120              # durata della previsione generale
-ORE_D2 = 48            # ore chieste a ICON-D2: valgono quelle con dati
+ORE_D2 = 72            # ore chieste a ICON-D2: valgono quelle con dati
 STRATI, SPESSORE = 32, 400   # volume delle nuvole: 32 strati da 400 m
 LIV = [1000, 950, 900, 850, 700, 600, 500, 400, 300, 200]
 LIV_VENTO = [925, 850, 700, 500, 300, 200]
@@ -276,31 +276,72 @@ def salva_verifica(dest):
     (dest / "verifica.json").write_text(json.dumps([v]), encoding="utf-8")
 
 
+def codici(dd, la, lo):
+    """Ora per ora, il codice del tempo più severo intorno all'Istria (95 temporale, 96 e 99 con grandine)."""
+    q = (la > 44.4) & (la < 45.6) & (lo > 13) & (lo < 14.6)
+    return [int(x) for x in np.nanmax(dd["weather_code"][:, q], 1)]
+
+
+def estate(inizio):
+    """Da maggio a settembre: UV, umidità, norma del periodo, pioggia da giugno e giorni caldi di fila a Medulin."""
+    oggi = inizio.astimezone(ROMA).date()
+    clima = json.loads(pathlib.Path(__file__).with_name("clima.json").read_text())
+    C = {g[0]: g[1:] for g in clima["giorni"]}
+    giorni = [oggi + dt.timedelta(k) for k in range(5)]
+    N = [C.get(f"{g:%m-%d}") or C["09-30"] for g in giorni]
+    dove = dict(latitude=MEDULIN[0], longitude=MEDULIN[1], timezone="Europe/Rome")
+    api = lambda u, **p: json.loads(pagina(u + "?" + urllib.parse.urlencode({**dove, **p}, safe=",")))
+    cinque = dict(start_date=str(giorni[0]), end_date=str(giorni[-1]))
+    uv = api("https://air-quality-api.open-meteo.com/v1/air-quality", hourly="uv_index", **cinque)["hourly"]["uv_index"][:ORE]
+    for i in range(len(uv)):
+        if uv[i] is None:
+            uv[i] = uv[i - 24] if i >= 24 else 0
+    f = api("https://api.open-meteo.com/v1/forecast", models="icon_seamless", hourly="relative_humidity_2m",
+            daily="temperature_2m_max,precipitation_sum", past_days=92, forecast_days=5)
+    ur = f["hourly"]["relative_humidity_2m"][92 * 24:][:ORE]
+    ur = [round(x if x is not None else 60) for x in ur]
+    P = dict(zip(f["daily"]["time"], zip(f["daily"]["temperature_2m_max"], f["daily"]["precipitation_sum"])))
+    prima = 0
+    while (P.get(str(oggi - dt.timedelta(prima + 1))) or (None,))[0] is not None and P[str(oggi - dt.timedelta(prima + 1))][0] >= clima["soglia"]:
+        prima += 1
+    es = dict(g0=0, norma=[n[0] for n in N], p90=[n[1] for n in N], uv=uv, ur=ur,
+              serie=dict(prima=prima, soglia=clima["soglia"], record=clima["record"], anno=clima["anno"]), pioggia=None)
+    giugno = dt.date(oggi.year, 6, 1)
+    if (oggi - giugno).days >= 10:
+        a = api("https://archive-api.open-meteo.com/v1/archive", daily="precipitation_sum", start_date=str(giugno), end_date=str(oggi - dt.timedelta(1)))["daily"]
+        mm = {t: v if v is not None else (P.get(t) or (0, 0))[1] or 0 for t, v in zip(a["time"], a["precipitation_sum"])}
+        asciutti = next((k for k in range(1, len(mm) + 1) if mm.get(str(oggi - dt.timedelta(k)), 0) >= 1), len(mm))
+        es["pioggia"] = dict(giorni=asciutti, mm=round(sum(mm.values())), norma=N[0][2])
+    return es
+
+
 def main(dest):
     dest = pathlib.Path(dest)
-    adesso = dt.datetime(2026, 7, 30, 9, tzinfo=ROMA)
+    adesso = dt.datetime.now(ROMA)
     inizio = adesso.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc)
 
     print("Istria, ICON-D2")
     la, lo = punti(IST)
-    v2 = BASE + ["wind_gusts_10m"] + UMID + ["apparent_temperature"]
+    caldo = ["apparent_temperature"] if 5 <= adesso.month <= 9 else []
+    v2 = BASE + ["wind_gusts_10m"] + UMID + ["weather_code"] + caldo
     d2, q2 = scarica(la, lo, IST["nome"], v2, inizio, ORE_D2, 9)
-    for v in v2: print("   mancano", v, round(float(np.isnan(d2[v]).mean()), 3))
     ok = ~np.isnan(np.stack([d2[v] for v in v2])).any((0, 2))
     n2 = int(np.argmin(ok)) if not ok.all() else len(ok)
     if n2 < 12:
         raise SystemExit("ICON-D2 ha troppe poche ore valide.")
     d2 = {v: a[:n2] for v, a in d2.items()}
-    g2, _ = scarica([44.95], [14.0], IST["nome"], QUOTE, inizio, ORE_D2, 0)
+    cod2 = codici(d2, la, lo)
+    g2, _ = scarica([44.95], [14.0], IST["nome"], QUOTE + ["freezing_level_height"], inizio, ORE_D2, 0)
     alt2 = riempi(np.stack([g2[v][:n2, 0] for v in QUOTE], 1))
 
     print("Area generale, ICON-EU")
     la, lo = punti(GEN)
     in_quota = [f"{c}_{p}hPa" for p in LIV_VENTO for c in ("wind_speed", "wind_direction", "temperature")]
-    d, q = scarica(la, lo, GEN["nome"], BASE + UMID + in_quota + ["snow_depth", "weather_code", "pressure_msl", "apparent_temperature"], inizio, ORE, 18)
+    d, q = scarica(la, lo, GEN["nome"], BASE + UMID + in_quota + ["snow_depth", "weather_code", "pressure_msl"] + caldo, inizio, ORE, 18)
     d = {v: riempi(a) for v, a in d.items()}
+    cod = codici(d, la, lo)
     gla, glo = np.meshgrid([41.5, 45, 48.5], [9, 14, 19], indexing="ij")
-    g, _ = scarica(gla.ravel(), glo.ravel(), GEN["nome"], QUOTE, inizio, ORE, 0)
+    g, _ = scarica(gla.ravel(), glo.ravel(), GEN["nome"], QUOTE + ["freezing_level_height"], inizio, ORE, 0)
     alt = np.stack([riempi(g[v]).mean(1) for v in QUOTE], 1)
 
     for dd in (d, d2):
@@ -320,9 +361,10 @@ def main(dest):
     F, F2 = (19, 27), (36, 36)
     controlla("pressione", d["pressure_msl"], 900, 1080)
     p = np.rint((d["pressure_msl"].reshape(ORE, *F) - 900) * 100).astype(int)     # centesimi di hPa in due colonne
-    salva(affianca(superficie(d, q, F) + [(p >> 8).astype(np.uint8), (p & 255).astype(np.uint8)]), dest / "meteo.png")
+    salva(affianca(superficie(d, q, F) + [(p >> 8).astype(np.uint8), (p & 255).astype(np.uint8)] + perc(d, F)), dest / "meteo.png")
+    perc = lambda dd, forma: [byte((dd["apparent_temperature"].reshape(-1, *forma) + 25) * 4)] if caldo else []   # ultima colonna, solo d'estate
     raffiche = byte(d2["wind_gusts_10m"].reshape(-1, *F2) * 4)
-    salva(affianca(superficie(d2, q2, F2) + [raffiche]), dest / "istria-meteo.png")
+    salva(affianca(superficie(d2, q2, F2) + [raffiche] + perc(d2, F2)), dest / "istria-meteo.png")
     salva(nuvole(d, alt, q.reshape(F), F), dest / "nuvole.png")
     salva(nuvole(d2, alt2, q2.reshape(F2), F2), dest / "istria-nuvole.png")
 
@@ -340,11 +382,18 @@ def main(dest):
     except Exception as e:          # un di più: senza onde la mappa esce lo stesso
         print(f"  senza onde: {e}")
 
-    salva(affianca([byte((d2["apparent_temperature"].reshape(-1, *F2) + 25) * 4)]), dest / "istria-percepita.png")
-    salva(affianca([byte((d["apparent_temperature"].reshape(-1, *F) + 25) * 4)]), dest / "percepita.png")
+    salva_verifica(dest)
     k = int(np.argmin((punti(IST)[0] - MEDULIN[0]) ** 2 + (punti(IST)[1] - MEDULIN[1]) ** 2))
     meta = dict(inizio=inizio.astimezone(ROMA).isoformat(), scaricato=dt.datetime.now(ROMA).isoformat(timespec="minutes"),
                 ore=ORE, ore_istria=n2, raffiche_medulin=[round(float(x), 1) for x in d2["wind_gusts_10m"][:, k]])
+    z2, z = g2["freezing_level_height"][:n2, 0], riempi(g["freezing_level_height"])[:, 4]        # il punto centrale è vicino all'Istria
+    zero = np.where(np.isnan(z2), z[:n2], z2)
+    meta["grandine"] = dict(codice=cod2 + cod[n2:], zero=[round(float(x)) for x in np.concatenate([zero, z[n2:]])])
+    if caldo:
+        try:
+            meta["estate"] = estate(inizio)
+        except Exception as e:              # un di più: senza, il menu Estate non compare
+            print(f"  senza dati estivi: {e}")
     (dest / "meta.json").write_text(json.dumps([meta]), encoding="utf-8")
     print(f"Fatto: previsione da {meta['inizio']}, Istria dettagliata per {n2} ore.")
 

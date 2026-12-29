@@ -40,6 +40,7 @@ KX, KY = 78.9, 111.2                                                     # km pe
 PX, PY = KX * (LO[1] - LO[0]), KY * (LA[0] - LA[1])
 R43 = 6371 * 4 / 3
 SOGLIA, FORTE = 30, 80                  # probabilità (%): grandine possibile, grandine che può fare danni
+LARGO = 60                              # punti oltre il 60%: nucleo grande, come a Rovigno il 21 luglio 2026
 RAGGIO = 4                              # km intorno al punto
 IMMAGINI = 13                           # un'ora
 
@@ -157,13 +158,15 @@ def stato(F, k, zero, punto=MED):
              moto=[round(float(x), 1) for x in v] if v else None, fra=None, livello=0, danni=False)
     if qui >= SOGLIA:
         o["livello"], o["fra"] = 3, 0
-        o["danni"] = (qui >= FORTE and any(x >= SOGLIA for x in prima[-2:])) or sum(x >= SOGLIA for x in prima) >= 3
+        o["danni"] = bool((qui >= FORTE and any(x >= SOGLIA for x in prima[-2:])) or sum(x >= SOGLIA for x in prima) >= 3
+                          or ((dist <= 15) & (P >= 60)).sum() >= LARGO)
     elif c.any():
         if v:
             for m in range(5, 46, 5):       # la zona a rischio si allarga con l'incertezza
                 q = c & (np.hypot(Dx + v[0] * m / 60, Dy + v[1] * m / 60) <= RAGGIO + .12 * m)
                 if q.any():
-                    o["livello"], o["fra"], o["danni"] = 2, m, bool((P[q] >= FORTE).sum() >= 3)
+                    nucleo = np.hypot(Dx - Dx[q].mean(), Dy - Dy[q].mean()) <= 15
+                    o["livello"], o["fra"], o["danni"] = 2, m, bool((nucleo & (P >= 60)).sum() >= LARGO)
                     break
         if not o["livello"] and o["vicino"] <= 25:
             o["livello"] = 1

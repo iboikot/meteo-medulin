@@ -1,11 +1,16 @@
-import subprocess,sys,datetime as dt,concurrent.futures as cf
+import subprocess,sys,json,base64,lzma,pathlib,datetime as dt,concurrent.futures as cf
 subprocess.run([sys.executable,'-m','pip','install','-q','h5py'],check=True)
-sys.path.insert(0,'prova');import grandine as g,numpy as np
-A="https://s3.waw3-1.cloudferro.com/openradar-archive/";U=dt.timezone.utc
-for nome,g0,a,b,zero,rad in(('Rovigno',(2026,7,21),'05:35','06:50',3.94,{'hrdeb':'Zara','hrpun':'Punt'}),('28 lug',(2025,7,28),'02:40','03:40',3.33,None),('3 ago',(2025,8,3),'01:15','02:30',3.19,None),('24 set',(2025,9,24),'21:35','22:20',3.3,None),('7 lug',(2025,7,7),'06:25','07:25',3.75,None),('Medulin',(2025,5,6),'12:30','13:55',2.48,None),('20 ago',(2025,8,20),'18:50','20:10',3.92,None),('17 ago',(2025,8,17),'10:20','11:20',3.77,None),('16 giu',(2025,6,16),'03:20','05:00',3.89,None)):
-    f=lambda s:dt.datetime(*g0,int(s[:2]),int(s[3:]),tzinfo=U);T=[f(a)+dt.timedelta(minutes=5*i) for i in range(int((f(b)-f(a)).total_seconds()//300)+1)]
-    with cf.ThreadPoolExecutor(5) as p:F=[x for x in p.map(lambda t:g.immagine(t,A,rad or g.RADAR),T) if x]
-    o=[]
-    for x in F:
-        P=g.poh(x['top'],zero);d=np.hypot((g.GLO-13.7)*g.KX,(g.GLA-45.0)*g.KY)<70;P=P*d;o.append(f"{dt.datetime.fromtimestamp(x['t'],U):%H:%M} max{P.max():.0f} n30={int((P>=30).sum())} n60={int((P>=60).sum())} n80={int((P>=80).sum())}")
-    print('ESITO',nome,' | '.join(o),flush=True)
+sys.path.insert(0,'prova');import aggiorna,grandine as g,adesso
+S=pathlib.Path('/tmp/s');S.mkdir();O={}
+n=dt.datetime.now(aggiorna.ROMA).replace(hour=0,minute=0,second=0,microsecond=0).astimezone(dt.timezone.utc)
+try:e=aggiorna.estate(n);print('ESTATE',{k:(v if not isinstance(v,list) or len(v)<9 else [len(v),v[:14]]) for k,v in e.items()})
+except Exception as x:import traceback;traceback.print_exc();print('ESTATE errore',repr(x))
+aggiorna.main(S);m=json.loads((S/'meta.json').read_text())[0];print('META',m['grandine']['codice'],m['grandine']['zero'][::12],m.keys())
+subprocess.run([sys.executable,'prova/adesso.py',str(S)])
+G=S/'g';G.mkdir();print('ECHI',g.echi());a=dt.datetime.now(dt.timezone.utc);u=a.replace(second=0,microsecond=0)-dt.timedelta(minutes=a.minute%5+5)
+t0=dt.datetime.now()
+with cf.ThreadPoolExecutor(4) as p:F=[f for f in p.map(g.immagine,[u-dt.timedelta(minutes=5*k) for k in range(12,-1,-1)]) if f]
+print('VIVO',u,len(F),(dt.datetime.now()-t0).total_seconds(),F and (F[-1]['radar'],F[-1]['mx'].max(),dt.datetime.fromtimestamp(F[-1]['t'],dt.timezone.utc)));print('STATO',g.scrivi(G,F,1.5,False))
+O={str(f.relative_to(S)):base64.b64encode(f.read_bytes()).decode() for f in S.rglob('*') if f.is_file()};print({k:len(v) for k,v in O.items()})
+z=base64.b64encode(lzma.compress(json.dumps(O).encode())).decode();print('LUNG',len(z))
+for i in range(0,len(z),3000):print('B64 '+z[i:i+3000])
