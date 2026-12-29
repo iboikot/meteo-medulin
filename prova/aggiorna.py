@@ -359,10 +359,10 @@ def main(dest):
         return [byte((t0 + 25) * 4), byte(np.sqrt(c["precipitation"]) * 50), byte(u * 5 + 128), byte(v * 5 + 128)]
 
     F, F2 = (19, 27), (36, 36)
+    perc = lambda dd, forma: [byte((dd["apparent_temperature"].reshape(-1, *forma) + 25) * 4)] if caldo else []   # ultima colonna, solo d'estate
     controlla("pressione", d["pressure_msl"], 900, 1080)
     p = np.rint((d["pressure_msl"].reshape(ORE, *F) - 900) * 100).astype(int)     # centesimi di hPa in due colonne
     salva(affianca(superficie(d, q, F) + [(p >> 8).astype(np.uint8), (p & 255).astype(np.uint8)] + perc(d, F)), dest / "meteo.png")
-    perc = lambda dd, forma: [byte((dd["apparent_temperature"].reshape(-1, *forma) + 25) * 4)] if caldo else []   # ultima colonna, solo d'estate
     raffiche = byte(d2["wind_gusts_10m"].reshape(-1, *F2) * 4)
     salva(affianca(superficie(d2, q2, F2) + [raffiche] + perc(d2, F2)), dest / "istria-meteo.png")
     salva(nuvole(d, alt, q.reshape(F), F), dest / "nuvole.png")
