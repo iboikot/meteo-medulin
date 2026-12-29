@@ -35,6 +35,7 @@ Alcuni computer la nascondono. Premi **Add file**, poi **Create new file**, scri
 | `.github/workflows/aggiorna.yml` | Orari e pubblicazione |
 | `strumenti/onde.py` | Onde previste e temperatura del mare |
 | `strumenti/archivia.py`, `archivio.sh` | Salvano le giornate passate |
+| `strumenti/taratura.js` | Ogni giorno confronta le stime della pioggia in arrivo con il radar vero |
 | `strumenti/adesso.py` | Raccoglie misure, mare e allerte del DHMZ |
 | `.github/workflows/adesso.yml` | Le aggiorna ogni ora, senza usare Open-Meteo |
 

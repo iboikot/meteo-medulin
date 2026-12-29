@@ -47,7 +47,7 @@ jobs:
         run: bash strumenti/archivio.sh prendi
       - name: Macchina del tempo, aggiunge le ultime ore
         continue-on-error: true
-        run: python3 strumenti/archivia.py sito && bash strumenti/archivio.sh salva
+        run: python3 strumenti/archivia.py sito && { node strumenti/taratura.js sito || true; } && bash strumenti/archivio.sh salva
       - uses: actions/upload-pages-artifact@v5
         with:
           path: sito

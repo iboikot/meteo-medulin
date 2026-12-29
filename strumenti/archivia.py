@@ -160,6 +160,26 @@ def previsione(sito, dove):
     (dove / "meta.json").write_text(json.dumps([meta]))
 
 
+def prevista(sito, arch):
+    """La pioggia prevista per le 12 ore dopo ogni scaricamento, com'era in quel momento.
+
+    Serve a misurare quanto aiuterebbe unire la previsione al radar: la previsione
+    salvata con la giornata è l'ultima della sera e sarebbe un confronto truccato.
+    """
+    meta = json.loads((sito / "meta.json").read_text())[0]
+    s, i = (dt.datetime.fromisoformat(meta[k]).astimezone(UTC) for k in ("scaricato", "inizio"))
+    h, d = int((s - i).total_seconds() // 3600), arch / "previste"
+    d.mkdir(exist_ok=True)
+    f = d / f"{s:%Y%m%dT%H%M}.png"
+    if not f.exists() and 0 <= h and h + 13 <= meta["ore_istria"]:
+        a, b = np.asarray(Image.open(sito / "meteo.png")), np.asarray(Image.open(sito / "istria-meteo.png"))
+        a = a[19 * h:19 * (h + 13), 27:54].reshape(13, -1)       # seconda colonna: pioggia
+        b = b[36 * h:36 * (h + 13), 36:72].reshape(13, -1)
+        Image.fromarray(np.concatenate([a, b], 1)).save(f, optimize=True)
+    for v in sorted(d.glob("*.png"))[:-180]:
+        v.unlink()
+
+
 def allerte(sito, dove, giorno):
     f = dove / "allerte.json"
     L = json.loads(f.read_text()) if f.exists() else []
@@ -240,6 +260,10 @@ def main(sito):
         if (oggi - dt.date.fromisoformat(g)).days > GIORNI and not x["motivi"] and not x.get("tieni"):
             shutil.rmtree(arch / g, ignore_errors=True)
             del elenco[g]
+    try:
+        prevista(sito, arch)
+    except Exception as e:
+        print(f"  pioggia prevista: {e}")
     f.write_text(json.dumps([elenco[g] for g in sorted(elenco, reverse=True)], ensure_ascii=False), encoding="utf-8")
     print(f"Archivio: {len(elenco)} giornate, {sum(p.stat().st_size for p in arch.rglob('*.*') if p.is_file()) / 1e6:.1f} MB")
 
