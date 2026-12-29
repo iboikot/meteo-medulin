@@ -1,16 +1,24 @@
-import json,urllib.request,urllib.parse,time,base64,lzma,io
-def g(u,d=None,t=120):
+import json,urllib.request,urllib.parse,time,base64,lzma,pathlib,sys
+sys.path.insert(0,'prova')
+def g(u,t=120):
     for k in range(4):
         try:
-            with urllib.request.urlopen(urllib.request.Request(u,data=d,headers={"User-Agent":"meteo-medulin"}),timeout=t) as f:return f.read()
+            with urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"meteo-medulin"}),timeout=t) as f:return json.loads(f.read())
         except Exception as e:
             print('riprovo',str(e)[:120],getattr(e,'read',lambda:b'')()[:200]);time.sleep(8*(k+1))
-    return None
 O={}
-for m in('era5_land','era5'):
-    r=g("https://archive-api.open-meteo.com/v1/archive?"+urllib.parse.urlencode(dict(latitude=44.82,longitude=13.93,start_date="1991-01-01",end_date="2026-10-31",models=m,daily="temperature_2m_max,temperature_2m_min,precipitation_sum",timezone="Europe/Rome",cell_selection="land"),safe=",:"))
-    O[m]=json.loads(r) if r else None;print(m,bool(r))
-r=g("https://tiles.maps.eox.at/wms?service=WMS&request=GetMap&version=1.1.1&layers=s2cloudless&styles=&format=image/jpeg&srs=EPSG:4326&bbox=13.80,44.74,14.02,44.90&width=2048&height=2100")
-print('sat',r and len(r),r and r[:20]);O['sat']=base64.b64encode(r).decode() if r else None
+H="https://historical-forecast-api.open-meteo.com/v1/forecast?"
+for m in('icon_d2','icon_eu'):
+    for y in(2024,2025,2026):
+        O[f'{m}{y}']=g(H+urllib.parse.urlencode(dict(latitude=44.82,longitude=13.93,models=m,start_date=f"{y}-06-01",end_date=f"{y}-08-31",daily="temperature_2m_max,temperature_2m_min",timezone="Europe/Rome")))
+P=dict(latitude=44.82,longitude=13.93,start_date="2026-07-30",end_date="2026-08-03",timezone="Europe/Rome")
+for m in('icon_d2','icon_eu'):O['h_'+m]=g(H+urllib.parse.urlencode({**P,'models':m,'hourly':"temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation"}))
+O['uv']=g("https://air-quality-api.open-meteo.com/v1/air-quality?"+urllib.parse.urlencode({**P,'hourly':"uv_index,uv_index_clear_sky"}))
+print({k:bool(v) for k,v in O.items()})
+S=pathlib.Path('/tmp/s');S.mkdir()
+import aggiorna
+try:aggiorna.main(S)
+except SystemExit as e:print('FERMO',e)
+O['f']={f.name:base64.b64encode(f.read_bytes()).decode() for f in S.iterdir()};print({k:len(v) for k,v in O['f'].items()})
 z=base64.b64encode(lzma.compress(json.dumps(O).encode())).decode();print('LUNG',len(z))
 for i in range(0,len(z),3000):print('B64 '+z[i:i+3000])
