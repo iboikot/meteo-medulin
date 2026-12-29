@@ -180,6 +180,20 @@ def prevista(sito, arch):
         v.unlink()
 
 
+def costa(sito, arch):
+    """Vento e temperatura di ogni ora sulla costa, per il confronto fra previsto e reale (DHMZ, 40 giorni)."""
+    f = arch / "costa.json"
+    D = json.loads(f.read_text()) if f.exists() else {}
+    a = json.loads((sito / "adesso.json").read_text())[0]
+    t = int(dt.datetime.fromisoformat(a["misure"]).timestamp())
+    for s in a["stazioni"]:
+        if s[0] in ("Monte Kope", "Faro di Porer", "Pola aeroporto"):
+            D.setdefault(s[0], {})[str(t)] = [s[3], s[4]]
+    D = {n: {k: v for k, v in sorted(o.items()) if int(k) > t - 40 * 86400} for n, o in D.items()}
+    f.write_text(json.dumps(D, ensure_ascii=False))
+    print("  ore di misure sulla costa: " + ", ".join(f"{n} {len(o)}" for n, o in D.items()))
+
+
 def allerte(sito, dove, giorno):
     f = dove / "allerte.json"
     L = json.loads(f.read_text()) if f.exists() else []
@@ -260,10 +274,11 @@ def main(sito):
         if (oggi - dt.date.fromisoformat(g)).days > GIORNI and not x["motivi"] and not x.get("tieni"):
             shutil.rmtree(arch / g, ignore_errors=True)
             del elenco[g]
-    try:
-        prevista(sito, arch)
-    except Exception as e:
-        print(f"  pioggia prevista: {e}")
+    for nome, f_ in (("pioggia prevista", prevista), ("misure sulla costa", costa)):
+        try:
+            f_(sito, arch)
+        except Exception as e:
+            print(f"  {nome}: {e}")
     f.write_text(json.dumps([elenco[g] for g in sorted(elenco, reverse=True)], ensure_ascii=False), encoding="utf-8")
     print(f"Archivio: {len(elenco)} giornate, {sum(p.stat().st_size for p in arch.rglob('*.*') if p.is_file()) / 1e6:.1f} MB")
 

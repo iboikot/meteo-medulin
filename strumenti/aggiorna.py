@@ -214,24 +214,49 @@ def misure(testo, adesso):
     return out
 
 
+# Dove confrontare previsto e reale: la costa somiglia a Medulin più dell'aeroporto, che è nell'entroterra
+COSTA = {"Monte Kope": ("Monte Kope", 44.812, 13.873, 5), "Faro di Porer": ("faro di Porer", 44.758, 13.89, 8)}
+
+
+def dalla_costa(ore):
+    """Le misure orarie raccolte da archivia.py, dalla prima stazione che ne ha abbastanza."""
+    try:
+        D = json.loads(pagina(SITO + "archivio/costa.json"))
+    except Exception as e:
+        print(f"Misure sulla costa non lette: {e}")
+        return None
+    for n, luogo in COSTA.items():
+        o = {dt.datetime.fromtimestamp(int(k), dt.timezone.utc): v for k, v in D.get(n, {}).items()}
+        buone = sum(h in o and o[h][1] is not None for h in ore)
+        print(f"  {n}: {buone} ore su 168")
+        if buone >= 110:
+            return luogo, o, 100
+    return None
+
+
 def verifica():
     """Ultimi 7 giorni: previsione di 24 ore prima e misure vicino a Medulin."""
     fine = dt.datetime.now(dt.timezone.utc).replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=1)
     ore = [fine - dt.timedelta(hours=167 - k) for k in range(168)]
-    real = misure(pagina("https://aviationweather.gov/api/data/metar?ids=LDPL&format=raw&hours=172"), fine + dt.timedelta(hours=1))
+    c = dalla_costa(ore)
+    if c:
+        (luogo, la, lo, km), real, minimo = c
+    else:
+        luogo, la, lo, km, minimo = "aeroporto di Pola", 44.89, 13.92, 8, 120
+        real = misure(pagina("https://aviationweather.gov/api/data/metar?ids=LDPL&format=raw&hours=172"), fine + dt.timedelta(hours=1))
     f = lambda t: t.strftime("%Y-%m-%dT%H:%M")
     j = json.loads(pagina("https://previous-runs-api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(dict(
-        latitude=44.89, longitude=13.92, models="icon_d2", timezone="GMT",
+        latitude=la, longitude=lo, models="icon_d2", timezone="GMT",
         hourly="temperature_2m_previous_day1,wind_speed_10m_previous_day1",
         start_hour=f(ore[0]), end_hour=f(ore[-1])), safe=",:")))["hourly"]
     if j["time"] != [f(t) for t in ore]:
         raise ValueError("ore inattese nella previsione passata")
     t, v = j["temperature_2m_previous_day1"], j["wind_speed_10m_previous_day1"]
     buone = sum(o in real and a is not None and b is not None for o, a, b in zip(ore, t, v))
-    if buone < 120:
+    if buone < minimo:
         raise ValueError(f"solo {buone} ore confrontabili")
-    print(f"Confronto con Pola: {buone} ore su 168")
-    return dict(luogo="aeroporto di Pola", da=int(ore[0].timestamp()), t_prev=t, v_prev=v,
+    print(f"Confronto con {luogo}: {buone} ore su 168")
+    return dict(luogo=luogo, km=km, costa=bool(c), da=int(ore[0].timestamp()), t_prev=t, v_prev=v,
                 t_real=[real[o][0] if o in real else None for o in ore],
                 v_real=[real[o][1] if o in real else None for o in ore])
 
