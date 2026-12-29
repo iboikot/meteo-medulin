@@ -1,0 +1,28 @@
+name: Grandine
+
+# Parte da sola dopo ogni aggiornamento orario. Senza temporali finisce in mezzo minuto,
+# altrimenti segue i radar ogni 5 minuti per circa un'ora.
+on:
+  workflow_run:
+    workflows: ["Misure e allerte"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write       # solo per il ramo "grandine"
+
+concurrency:
+  group: grandine
+  cancel-in-progress: false
+
+jobs:
+  grandine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -q numpy pillow h5py
+      - run: python -u strumenti/grandine.py /tmp/grandine

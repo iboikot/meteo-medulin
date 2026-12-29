@@ -23,6 +23,8 @@ Alcuni computer la nascondono. Premi **Add file**, poi **Create new file**, scri
 - **Se un aggiornamento fallisce** la mappa resta online con la previsione precedente. Dopo 30 ore la pagina mostra un avviso.
 - **Chiamate a Open-Meteo**: ogni aggiornamento ne usa circa 4.550, il limite gratuito è 10.000 al giorno. Se la previsione ha meno di 8 ore un nuovo avvio non la riscarica, quindi si può avviare anche da fuori senza rischi.
 - **Macchina del tempo**: le giornate passate stanno nel ramo `archivio`, scritto dagli aggiornamenti. Non cancellarlo: le immagini radar non si possono recuperare.
+- **Grandine**: l'ultima situazione sta nel ramo `grandine`, riscritto di continuo. È una stima, non un'allerta ufficiale.
+- **Menu Estate**: compare da solo da maggio a settembre, al posto di Bora.
 - **Solo uso non commerciale**: niente pubblicità né abbonamenti, altrimenti serve un piano a pagamento di Open-Meteo.
 - **Lascia i crediti** in fondo alla pagina: sono richiesti dalle licenze dei dati.
 
@@ -36,6 +38,9 @@ Alcuni computer la nascondono. Premi **Add file**, poi **Create new file**, scri
 | `strumenti/onde.py` | Onde previste e temperatura del mare |
 | `strumenti/archivia.py`, `archivio.sh` | Salvano le giornate passate |
 | `strumenti/taratura.js` | Ogni giorno confronta le stime della pioggia in arrivo con il radar vero |
+| `strumenti/grandine.py`, `grandine.sh` | Leggono i radar 3D croati e cercano la grandine |
+| `.github/workflows/grandine.yml` | Parte dopo ogni aggiornamento orario; con temporali vicini resta accesa un'ora |
+| `strumenti/clima.json` | Norma 1991-2020 di Medulin, per il menu Estate |
 | `strumenti/adesso.py` | Raccoglie misure, mare e allerte del DHMZ |
 | `.github/workflows/adesso.yml` | Le aggiorna ogni ora, senza usare Open-Meteo |
 
@@ -43,4 +48,4 @@ La pagina non si apre con un doppio clic dal computer: il browser blocca i file 
 
 ## Fonti
 
-Meteo: Open-Meteo, modelli ICON-EU e ICON-D2 del DWD (CC BY 4.0), onde dai modelli marini di Open-Meteo. Immagine: Sentinel-2 cloudless, https://s2maps.eu, di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati 2016 e 2017 (CC BY 4.0). Luci notturne: NASA Black Marble 2016. Radar: EUMETNET OPERA (CC BY 4.0), letto direttamente dalla mappa. Stazioni, mare e allerte: DHMZ, https://meteo.hr (Otvorena dozvola). Misure dell'aeroporto di Pola: NOAA Aviation Weather Center. Rilievo: Terrain Tiles. Stelle e costellazioni: d3-celestial di Olaf Frohn (licenza BSD, in `sito/LICENZA-stelle.txt`).
+Meteo: Open-Meteo, modelli ICON-EU e ICON-D2 del DWD (CC BY 4.0), onde dai modelli marini di Open-Meteo. Immagine: Sentinel-2 cloudless, https://s2maps.eu, di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati 2016 e 2017 (CC BY 4.0). Luci notturne: NASA Black Marble 2016. Radar: EUMETNET OPERA (CC BY 4.0), letto direttamente dalla mappa; radar 3D del DHMZ da EUMETNET Open Radar Data (CC BY 4.0). Linea di costa e spiagge: OpenStreetMap (ODbL). UV: CAMS. Clima: ERA5 ed ERA5-Land, Copernicus. Stazioni, mare e allerte: DHMZ, https://meteo.hr (Otvorena dozvola). Misure dell'aeroporto di Pola: NOAA Aviation Weather Center. Rilievo: Terrain Tiles. Stelle e costellazioni: d3-celestial di Olaf Frohn (licenza BSD, in `sito/LICENZA-stelle.txt`).
