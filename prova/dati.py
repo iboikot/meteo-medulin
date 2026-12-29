@@ -1,9 +1,11 @@
-import subprocess,sys,re,datetime as dt,concurrent.futures as cf
+import subprocess,sys,datetime as dt,concurrent.futures as cf
 subprocess.run([sys.executable,'-m','pip','install','-q','h5py'],check=True)
-sys.path.insert(0,'prova');import grandine as g
+sys.path.insert(0,'prova');import grandine as g,numpy as np
 A="https://s3.waw3-1.cloudferro.com/openradar-archive/";U=dt.timezone.utc
-for nome,g0,a,b,zero,punto,rad in(('Medulin mag',(2025,5,6),'12:15','15:00',2.48,g.MED,None),('Rovigno',(2026,7,21),'05:30','07:30',3.94,(13.66,45.08),{'hrdeb':'Zara','hrpun':'Punt'}),('7 lug',(2025,7,7),'06:45','08:15',3.75,g.MED,None),('17 lug ?',(2025,7,17),'18:25','19:10',3.83,g.MED,None),('28 lug',(2025,7,28),'03:00','04:15',3.33,g.MED,None),('3 ago',(2025,8,3),'01:15','02:50',3.19,g.MED,None),('29 ago ?',(2025,8,29),'08:15','09:00',4.03,g.MED,None),('23 set',(2025,9,23),'07:15','08:20',3.51,g.MED,None),('24 set',(2025,9,24),'21:35','22:40',3.3,g.MED,None),('26 ott ?',(2025,10,26),'14:35','15:20',2.44,g.MED,None)):
+for nome,g0,a,b,zero,rad in(('Rovigno',(2026,7,21),'05:35','06:50',3.94,{'hrdeb':'Zara','hrpun':'Punt'}),('28 lug',(2025,7,28),'02:40','03:40',3.33,None),('3 ago',(2025,8,3),'01:15','02:30',3.19,None),('24 set',(2025,9,24),'21:35','22:20',3.3,None),('7 lug',(2025,7,7),'06:25','07:25',3.75,None),('Medulin',(2025,5,6),'12:30','13:55',2.48,None),('20 ago',(2025,8,20),'18:50','20:10',3.92,None),('17 ago',(2025,8,17),'10:20','11:20',3.77,None),('16 giu',(2025,6,16),'03:20','05:00',3.89,None)):
     f=lambda s:dt.datetime(*g0,int(s[:2]),int(s[3:]),tzinfo=U);T=[f(a)+dt.timedelta(minutes=5*i) for i in range(int((f(b)-f(a)).total_seconds()//300)+1)]
     with cf.ThreadPoolExecutor(5) as p:F=[x for x in p.map(lambda t:g.immagine(t,A,rad or g.RADAR),T) if x]
-    S=[g.stato(F[max(0,k-12):k+1],min(k,12),zero,punto) for k in range(len(F))]
-    print('ESITO',nome,len(F),' '.join(f"{dt.datetime.fromtimestamp(s['t'],U):%H:%M}={s['livello']}{'!' if s['danni'] else ''}{'r' if s.get('resta') else ''}/{s['qui']}{'' if s['fra'] in(None,0) else '+'+str(s['fra'])}" for s in S if s['livello']),flush=True)
+    o=[]
+    for x in F:
+        P=g.poh(x['top'],zero);d=np.hypot((g.GLO-13.7)*g.KX,(g.GLA-45.0)*g.KY)<70;P=P*d;o.append(f"{dt.datetime.fromtimestamp(x['t'],U):%H:%M} max{P.max():.0f} n30={int((P>=30).sum())} n60={int((P>=60).sum())} n80={int((P>=80).sum())}")
+    print('ESITO',nome,' | '.join(o),flush=True)
