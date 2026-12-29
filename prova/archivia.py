@@ -160,6 +160,40 @@ def previsione(sito, dove):
     (dove / "meta.json").write_text(json.dumps([meta]))
 
 
+def prevista(sito, arch):
+    """La pioggia prevista per le 12 ore dopo ogni scaricamento, com'era in quel momento.
+
+    Serve a misurare quanto aiuterebbe unire la previsione al radar: la previsione
+    salvata con la giornata è l'ultima della sera e sarebbe un confronto truccato.
+    """
+    meta = json.loads((sito / "meta.json").read_text())[0]
+    s, i = (dt.datetime.fromisoformat(meta[k]).astimezone(UTC) for k in ("scaricato", "inizio"))
+    h, d = int((s - i).total_seconds() // 3600), arch / "previste"
+    d.mkdir(exist_ok=True)
+    f = d / f"{s:%Y%m%dT%H%M}.png"
+    if not f.exists() and 0 <= h and h + 13 <= meta["ore_istria"]:
+        a, b = np.asarray(Image.open(sito / "meteo.png")), np.asarray(Image.open(sito / "istria-meteo.png"))
+        a = a[19 * h:19 * (h + 13), 27:54].reshape(13, -1)       # seconda colonna: pioggia
+        b = b[36 * h:36 * (h + 13), 36:72].reshape(13, -1)
+        Image.fromarray(np.concatenate([a, b], 1)).save(f, optimize=True)
+    for v in sorted(d.glob("*.png"))[:-180]:
+        v.unlink()
+
+
+def costa(sito, arch):
+    """Vento e temperatura di ogni ora sulla costa, per il confronto fra previsto e reale (DHMZ, 40 giorni)."""
+    f = arch / "costa.json"
+    D = json.loads(f.read_text()) if f.exists() else {}
+    a = json.loads((sito / "adesso.json").read_text())[0]
+    t = int(dt.datetime.fromisoformat(a["misure"]).timestamp())
+    for s in a["stazioni"]:
+        if s[0] in ("Monte Kope", "Faro di Porer", "Pola aeroporto"):
+            D.setdefault(s[0], {})[str(t)] = [s[3], s[4]]
+    D = {n: {k: v for k, v in sorted(o.items()) if int(k) > t - 40 * 86400} for n, o in D.items()}
+    f.write_text(json.dumps(D, ensure_ascii=False))
+    print("  ore di misure sulla costa: " + ", ".join(f"{n} {len(o)}" for n, o in D.items()))
+
+
 def allerte(sito, dove, giorno):
     f = dove / "allerte.json"
     L = json.loads(f.read_text()) if f.exists() else []
@@ -207,7 +241,7 @@ def riassunto(giorno, mis, tempi, A, alle):
     if r.get("tmin", 9) <= -5:
         motivi.append("Gelo")
     if g.get(r["allerta"], 0) >= 2 and not motivi:
-        motivi.append(f"Allerta {r['allerta']}")
+        motivi.append(f"Allerta {r['allerta']}: {max(alle, key=lambda a: g[a['colore']])['zona']}")
     r["motivi"] = motivi
     return r
 
@@ -240,6 +274,11 @@ def main(sito):
         if (oggi - dt.date.fromisoformat(g)).days > GIORNI and not x["motivi"] and not x.get("tieni"):
             shutil.rmtree(arch / g, ignore_errors=True)
             del elenco[g]
+    for nome, f_ in (("pioggia prevista", prevista), ("misure sulla costa", costa)):
+        try:
+            f_(sito, arch)
+        except Exception as e:
+            print(f"  {nome}: {e}")
     f.write_text(json.dumps([elenco[g] for g in sorted(elenco, reverse=True)], ensure_ascii=False), encoding="utf-8")
     print(f"Archivio: {len(elenco)} giornate, {sum(p.stat().st_size for p in arch.rglob('*.*') if p.is_file()) / 1e6:.1f} MB")
 
