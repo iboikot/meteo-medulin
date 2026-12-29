@@ -39,30 +39,31 @@ def volume(b):
             f2=np.nan_to_num(Z[k+1][1],nan=-40);t=np.where(f2<45,hh+(Z[k+1][2]-hh)*np.clip((f-45)/np.maximum(f-f2,1),0,.5),hh)
         top=np.where(ok,np.maximum(top,t),top)
     return mx,top
-O={}
-for g,h0_,h1,R in(("2025/05/06",12,16,('hrgol','hrdeb')),("2026/07/21",5,9.5,('hrgol','hrdeb','hrpun','hrbil'))):
-    t0=dt.datetime.strptime(g,"%Y/%m/%d").replace(tzinfo=dt.timezone.utc);T=[t0+dt.timedelta(hours=h0_,minutes=5*i) for i in range(int((h1-h0_)*12)+1)]
-    for r in R:
-        K={k.split('@')[1]:k for k in el(f"{g}/HR/{r}/PVOL/") if 'DBZH' in k}
-        def una(t):
-            k=K.get(t.strftime("%Y%m%dT%H%M"));b=k and get(k)
-            if not b:return None
-            try:return (*volume(b),len(b))
-            except Exception as e:print('errore',k,repr(e)[:200]);return None
-        with cf.ThreadPoolExecutor(5) as p:F=list(p.map(una,T))
-        ok=[i for i,f in enumerate(F) if f];print('VOLUMI',g,r,len(K),len(ok),ok and F[ok[0]][2])
-        if ok:O[f'{g} {r}']=dict(t=[int(T[i].timestamp()) for i in ok],mx=base64.b64encode(lzma.compress(np.clip(np.nan_to_num(np.stack([F[i][0] for i in ok]),nan=0)*3,0,255).astype('u1').tobytes(),preset=3)).decode(),top=base64.b64encode(lzma.compress(np.clip(np.stack([F[i][1] for i in ok])*12,0,255).astype('u1').tobytes(),preset=3)).decode())
-print('INFO',sorted(info)[:12],len(info))
-# composito del 21 luglio 2026, solo in h5
-X,Y=a.griglia();T=[dt.datetime(2026,7,21,4,0,tzinfo=dt.timezone.utc)+dt.timedelta(minutes=10*i) for i in range(37)]
-def comp(t):
-    b=get(t.strftime("%Y/%m/%d/OPERA/COMP/OPERA@%Y%m%dT%H%M@0@DBZH.h5"))
-    if not b:return None
-    h=h5py.File(io.BytesIO(b));D=h['dataset1/data1'];q=dict(h['dataset1'].get('what',h['what']).attrs)|dict(D['what'].attrs);v=D['data'][()].astype(float)
-    if t==T[0]:print('COMP',{k:S(x) for k,x in h['where'].attrs.items()},v.shape,q)
-    ps=3800000/v.shape[1];z=v[np.clip((Y/ps).astype(int),0,v.shape[0]-1),np.clip((X/ps).astype(int),0,v.shape[1]-1)]
-    no=z==float(q['nodata']);r=z*float(q['gain'])+float(q['offset']);r[z==float(q['undetect'])]=0;o=np.clip(r/2,0,250).round().astype('u1');o[no]=255;return o
-with cf.ThreadPoolExecutor(4) as p:F=list(p.map(comp,T))
-ok=[i for i,f in enumerate(F) if f is not None];print('COMPOSITI',len(ok));O['comp']=dict(t=[int(T[i].timestamp()) for i in ok],z=base64.b64encode(lzma.compress(np.stack([F[i] for i in ok]).tobytes(),preset=3)).decode())
+GG=[('2025-04-23', 2.77), ('2025-04-25', 2.32), ('2025-05-05', 2.76), ('2025-05-06', 2.48), ('2025-05-07', 2.4), ('2025-05-08', 2.12), ('2025-05-15', 2.78), ('2025-05-17', 1.93), ('2025-05-18', 2.31), ('2025-05-21', 2.87), ('2025-05-22', 2.87), ('2025-05-23', 2.31), ('2025-05-28', 3.05), ('2025-06-16', 3.89), ('2025-06-17', 3.56), ('2025-06-20', 3.9), ('2025-06-27', 4.31), ('2025-07-06', 4.12), ('2025-07-07', 3.75), ('2025-07-08', 3.27), ('2025-07-10', 2.79), ('2025-07-11', 3.0), ('2025-07-12', 3.33), ('2025-07-13', 3.77), ('2025-07-16', 3.97), ('2025-07-17', 3.83), ('2025-07-26', 3.85), ('2025-07-27', 3.65), ('2025-07-28', 3.33), ('2025-08-01', 3.47), ('2025-08-02', 3.52), ('2025-08-03', 3.19), ('2025-08-17', 3.77), ('2025-08-20', 3.92), ('2025-08-21', 3.79), ('2025-08-22', 3.47), ('2025-08-23', 3.33), ('2025-08-24', 3.24), ('2025-08-28', 4.28), ('2025-08-29', 4.03), ('2025-08-30', 3.21), ('2025-09-02', 3.74), ('2025-09-09', 3.87), ('2025-09-10', 3.95), ('2025-09-11', 3.54), ('2025-09-14', 3.53), ('2025-09-16', 3.79), ('2025-09-17', 3.42), ('2025-09-23', 3.51), ('2025-09-24', 3.3), ('2025-09-25', 2.72), ('2025-09-27', 2.84), ('2025-09-28', 2.72), ('2025-10-05', 2.58), ('2025-10-21', 2.71), ('2025-10-23', 3.06), ('2025-10-24', 2.28), ('2025-10-25', 2.36), ('2025-10-26', 2.44)]
+
+import collections
+B0=B
+for z in("https://s3.waw3-1.cloudferro.com/openradar-24h/",):
+    B=z;now=dt.datetime.now(dt.timezone.utc);print('ORA',now)
+    for r in('hrgol','hrdeb','hrpun'):
+        for d in(now,now-dt.timedelta(days=1)):
+            K=el(d.strftime("%Y/%m/%d")+f"/HR/{r}/PVOL/");print('VIVO',d.date(),r,len(K),K[-1:] )
+    with urllib.request.urlopen(B+"?list-type=2&max-keys=1000&prefix="+now.strftime("%Y/%m/%d")+"/HR/hrdeb/PVOL/") as f:
+        L=re.findall(r"<Key>[^<]*@(\d{8}T\d{4})@[^<]*</Key><LastModified>([^<]+)",f.read().decode());print('RITARDO',L[-6:])
+B=B0
+POSTI=[('Medulin',13.93,44.82),('Pola',13.85,44.87),('Rovigno',13.66,45.08),('Pisino',13.94,45.24),('Parenzo',13.60,45.23),('Umago',13.53,45.43)]
+def poh(d):return np.clip(-1.20231+1.00184*d-.17018*d*d+.01086*d**3,0,1)*(d>=1.65)*100
+Q=[np.hypot((GLO-lo)*78.9,(GLA-la)*111.2)<=4 for _,lo,la in POSTI]
+O={};t00=time.time()
+for g,z0 in GG:
+    if time.time()-t00>2300:print('TEMPO finito a',g);break
+    try:K=[k for k in el(g.replace('-','/')+"/HR/hrgol/PVOL/") if 'DBZH' in k and k.split('@')[1][-1]=='0']
+    except Exception as e:print('GIORNO',g,e);continue
+    def una(k):
+        b=get(k)
+        try:mx,top=volume(b);p=poh(top-z0);return [k.split('@')[1][9:]]+[(round(float(p[q].max())),round(float(np.nanmax(mx[q])))) for q in Q]
+        except Exception as e:return None
+    with cf.ThreadPoolExecutor(8) as p:F=[f for f in p.map(una,K) if f]
+    O[g]=F;print('GIORNO',g,z0,len(F),[(n,max((f[i+1][0],f[0]) for f in F),max(f[i+1][1] for f in F)) for i,(n,_,_) in enumerate(POSTI)] if F else '',flush=True)
 z=base64.b64encode(lzma.compress(json.dumps(O).encode())).decode();print('LUNG',len(z))
 for i in range(0,len(z),3000):print('B64 '+z[i:i+3000])
