@@ -1,24 +1,25 @@
-import json,urllib.request,urllib.parse,time,base64,lzma,pathlib,sys
-sys.path.insert(0,'prova')
-def g(u,t=120):
-    for k in range(4):
+import json,urllib.request,urllib.parse,time,base64,lzma,re
+def g(u,t=120,n=4,raw=False):
+    for k in range(n):
         try:
-            with urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"meteo-medulin"}),timeout=t) as f:return json.loads(f.read())
+            with urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"meteo-medulin"}),timeout=t) as f:
+                b=f.read();return b if raw else json.loads(b)
         except Exception as e:
-            print('riprovo',str(e)[:120],getattr(e,'read',lambda:b'')()[:200]);time.sleep(8*(k+1))
+            print('riprovo',u[:90],str(e)[:120],getattr(e,'read',lambda:b'')()[:200])
+            if getattr(e,'code',0) in(400,403,404):return None
+            time.sleep(8*(k+1))
+for h in("https://s3.r1.cloud.eumetsat.int","https://s3.waw3-1.cloudferro.com"):
+    for b in("openradar-24h","openradar-archive"):
+        r=g(f"{h}/{b}/?list-type=2&max-keys=6&prefix=2026/07/21/",20,1,True);print('RADAR',h,b,r and r[:900])
+        r=g(f"{h}/{b}/?list-type=2&max-keys=30&delimiter=/",20,1,True);print('RADAR radice',h,b,r and r[:1500])
+P=[('Medulin',44.82,13.93),('Rovigno',45.08,13.70),('Pisino',45.24,13.94),('Parenzo',45.23,13.65),('Umago',45.43,13.57),('Mare SO',44.65,13.55)]
+V="cape,lightning_potential,precipitation,weather_code,freezing_level_height,wind_gusts_10m,wind_speed_925hPa,wind_direction_925hPa,wind_speed_500hPa,wind_direction_500hPa"
 O={}
-H="https://historical-forecast-api.open-meteo.com/v1/forecast?"
 for m in('icon_d2','icon_eu'):
-    for y in(2024,2025,2026):
-        O[f'{m}{y}']=g(H+urllib.parse.urlencode(dict(latitude=44.82,longitude=13.93,models=m,start_date=f"{y}-06-01",end_date=f"{y}-08-31",daily="temperature_2m_max,temperature_2m_min",timezone="Europe/Rome")))
-P=dict(latitude=44.82,longitude=13.93,start_date="2026-07-30",end_date="2026-08-03",timezone="Europe/Rome")
-for m in('icon_d2','icon_eu'):O['h_'+m]=g(H+urllib.parse.urlencode({**P,'models':m,'hourly':"temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,precipitation"}))
-O['uv']=g("https://air-quality-api.open-meteo.com/v1/air-quality?"+urllib.parse.urlencode({**P,'hourly':"uv_index,uv_index_clear_sky"}))
-print({k:bool(v) for k,v in O.items()})
-S=pathlib.Path('/tmp/s');S.mkdir()
-import aggiorna
-try:aggiorna.main(S)
-except SystemExit as e:print('FERMO',e)
-O['f']={f.name:base64.b64encode(f.read_bytes()).decode() for f in S.iterdir()};print({k:len(v) for k,v in O['f'].items()})
+    for y in(2023,2024,2025,2026):
+        O[f'{m}{y}']=g("https://historical-forecast-api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode(dict(latitude=",".join(str(p[1]) for p in P),longitude=",".join(str(p[2]) for p in P),models=m,start_date=f"{y}-04-01",end_date=f"{y}-10-31",hourly=V,timezone="Europe/Rome",wind_speed_unit="ms"),safe=",:"));print(m,y,bool(O[f'{m}{y}']));time.sleep(20)
+V2=",".join(f"{v}_previous_day1" for v in("cape","precipitation","weather_code","lightning_potential"))
+for y in(2024,2025,2026):
+    O[f'p{y}']=g("https://previous-runs-api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode(dict(latitude=",".join(str(p[1]) for p in P),longitude=",".join(str(p[2]) for p in P),models='icon_d2',start_date=f"{y}-04-01",end_date=f"{y}-10-31",hourly=V2,timezone="Europe/Rome"),safe=",:"));print('prec',y,bool(O[f'p{y}']));time.sleep(20)
 z=base64.b64encode(lzma.compress(json.dumps(O).encode())).decode();print('LUNG',len(z))
 for i in range(0,len(z),3000):print('B64 '+z[i:i+3000])
