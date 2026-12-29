@@ -24,6 +24,7 @@ concurrency:
 jobs:
   # GitHub parte spesso in ritardo e anche altri possono avviare l'aggiornamento:
   # se la previsione in linea ha meno di 8 ore non si riscarica (limite di Open-Meteo).
+  # Gli orari di GitHub sono solo di riserva: scaricano se la previsione ha più di 14 ore.
   controllo:
     runs-on: ubuntu-latest
     outputs:
@@ -32,6 +33,7 @@ jobs:
       - id: eta
         env:
           FORZA: ${{ inputs.forza }}
+          EVENTO: ${{ github.event_name }}
         run: |
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import datetime as dt, json, os, sys, time, urllib.request
@@ -40,7 +42,7 @@ jobs:
               u = f"https://iboikot.github.io/meteo-medulin/meta.json?t={time.time():.0f}"
               s = json.load(urllib.request.urlopen(u, timeout=30))[0]["scaricato"]
               ore = (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(s)).total_seconds() / 3600
-              serve = ore >= 8
+              serve = ore >= (14 if os.environ["EVENTO"] == "schedule" else 8)
               print(f"Previsione di {ore:.1f} ore fa", file=sys.stderr)
           except Exception as e:
               print("Età sconosciuta:", e, file=sys.stderr)
