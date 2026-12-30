@@ -282,6 +282,27 @@ def codici(dd, la, lo):
     return [int(x) for x in np.nanmax(dd["weather_code"][:, q], 1)]
 
 
+# Quante volte è piovuto davvero (%), entro un'ora, quando k modelli su n vedevano pioggia.
+# Misurato all'aeroporto di Pola da gennaio 2025 a dicembre 2026: 15.360 ore con previsione
+# del giorno prima (6 modelli), 14.395 con quella di due giorni prima (5 modelli, senza ICON-D2).
+MODELLI = ["icon_d2", "icon_eu", "ecmwf_ifs025", "meteofrance_arpege_europe", "gfs_global", "ukmo_global_deterministic_10km"]
+PIOVE = {6: [2, 15, 29, 41, 47, 62, 91], 5: [3, 17, 30, 43, 55, 77]}
+
+
+def accordo(inizio, ore=72):
+    """Ora per ora a Medulin, quanti modelli vedono pioggia e con che probabilità piove."""
+    f = lambda t: t.strftime("%Y-%m-%dT%H:%M")
+    q = dict(latitude=MEDULIN[0], longitude=MEDULIN[1], models=",".join(MODELLI), hourly="precipitation", timezone="GMT",
+             start_hour=f(inizio), end_hour=f(inizio + dt.timedelta(hours=ore - 1)))
+    h = json.loads(pagina("https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode(q, safe=",:")))["hourly"]
+    M = np.array([[np.nan if v is None else v for v in h.get(f"precipitation_{m}", [None] * ore)] for m in MODELLI], float)
+    su, si = np.isfinite(M).sum(0), (np.nan_to_num(M) >= .099).sum(0)
+    if (su < 4).any():
+        raise ValueError("troppo pochi modelli per l'accordo sulla pioggia")
+    prob = [int(round(float(np.interp(k / n, np.linspace(0, 1, len(PIOVE[6 if n == 6 else 5])), PIOVE[6 if n == 6 else 5])))) for k, n in zip(si, su)]
+    return dict(prob=prob, si=si.tolist(), su=su.tolist())
+
+
 def estate(inizio):
     """Da maggio a settembre: UV, umidità, norma del periodo, pioggia da giugno e giorni caldi di fila a Medulin."""
     oggi = inizio.astimezone(ROMA).date()
@@ -389,6 +410,10 @@ def main(dest):
     z2, z = g2["freezing_level_height"][:n2, 0], riempi(g["freezing_level_height"])[:, 4]        # il punto centrale è vicino all'Istria
     zero = np.where(np.isnan(z2), z[:n2], z2)
     meta["grandine"] = dict(codice=cod2 + cod[n2:], zero=[round(float(x)) for x in np.concatenate([zero, z[n2:]])])
+    try:
+        meta["pioggia"] = accordo(inizio)
+    except Exception as e:
+        print(f"  senza accordo sulla pioggia: {e}")
     if caldo:
         try:
             meta["estate"] = estate(inizio)
@@ -398,5 +423,16 @@ def main(dest):
     print(f"Fatto: previsione da {meta['inizio']}, Istria dettagliata per {n2} ore.")
 
 
-if __name__ == "__main__":
+def solo_accordo(dest):
+    """Ogni ora: rilegge solo l'accordo fra i modelli sulla pioggia (una chiamata) e lo mette in meta.json."""
+    f = pathlib.Path(dest) / "meta.json"
+    m = json.loads(f.read_text())
+    m[0]["pioggia"] = accordo(dt.datetime.fromisoformat(m[0]["inizio"]).astimezone(dt.timezone.utc))
+    f.write_text(json.dumps(m))
+    print("Accordo sulla pioggia aggiornato:", m[0]["pioggia"]["si"])
+
+
+if __name__ == "__main__" and "--accordo" in sys.argv:
+    solo_accordo(sys.argv[-1])
+elif __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "sito")

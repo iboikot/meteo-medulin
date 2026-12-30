@@ -24,6 +24,7 @@ Alcuni computer la nascondono. Premi **Add file**, poi **Create new file**, scri
 - **Chiamate a Open-Meteo**: ogni aggiornamento ne usa circa 4.550, il limite gratuito è 10.000 al giorno. Se la previsione ha meno di 8 ore un nuovo avvio non la riscarica, quindi si può avviare anche da fuori senza rischi.
 - **Macchina del tempo**: le giornate passate stanno nel ramo `archivio`, scritto dagli aggiornamenti. Non cancellarlo: le immagini radar non si possono recuperare.
 - **Grandine**: l'ultima situazione sta nel ramo `grandine`, riscritto di continuo. È una stima, non un'allerta ufficiale.
+- **Pioggia sicura?**: ogni ora confronta 6 modelli a Medulin. Tutti d'accordo: pioggia; almeno due su tre: probabile pioggia.
 - **Menu Estate**: compare da solo da maggio a settembre, al posto di Bora.
 - **Solo uso non commerciale**: niente pubblicità né abbonamenti, altrimenti serve un piano a pagamento di Open-Meteo.
 - **Lascia i crediti** in fondo alla pagina: sono richiesti dalle licenze dei dati.
