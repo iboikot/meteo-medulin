@@ -1,37 +1,60 @@
-import subprocess,sys,json,re,io,datetime as dt,concurrent.futures as cf,urllib.request,urllib.parse
-subprocess.run([sys.executable,'-m','pip','install','-q','h5py'],check=True)
-sys.path.insert(0,'prova');import grandine as g,archivia as a,numpy as np,h5py
-U=dt.timezone.utc;n=dt.datetime.now(U);X,Y=a.griglia();ny,nx=X.shape;V=g.VIVO
-glo,gla=np.meshgrid(np.linspace(7.5,20.5,nx),np.linspace(49.5,40.5,ny));I=(glo>13.45)&(glo<14.3)&(gla>44.75)&(gla<45.5);Q=np.hypot((glo-13.93)*78.9,(gla-44.82)*111.2)<=10
-gi=(g.GLO>13.45)&(g.GLO<14.3)&(g.GLA>44.75)&(g.GLA<45.5);gq=np.hypot((g.GLO-13.93)*g.KX,(g.GLA-44.82)*g.KY)<=10
-print('ESITO ora',n)
-b=g.scarica(V+"?list-type=2&max-keys=1000&prefix="+n.strftime("%Y/%m/%d/OPERA/COMP/")+"OPERA@"+(n-dt.timedelta(minutes=25)).strftime("%Y%m%dT%H")).decode()
-print('ESITO file',re.findall(r"<Key>[^<]*/(OPERA@[^<]+)</Key>",b)[:12])
-def h5(t):
-    k=t.strftime("%Y/%m/%d/OPERA/COMP/OPERA@%Y%m%dT%H%M@0@DBZH.h5");b=g.scarica(V+urllib.parse.quote(k),1)
-    if not b:return None
-    h=h5py.File(io.BytesIO(b));K=h['dataset1/data1'];o={**dict(h['what'].attrs),**(dict(h['dataset1/what'].attrs) if 'what' in h['dataset1'] else {}),**dict(K['what'].attrs)};D=K['data'][()];ps=3800000/D.shape[1]
-    v=D[np.clip((Y/ps).astype(int),0,D.shape[0]-1),np.clip((X/ps).astype(int),0,D.shape[1]-1)].astype(float);z=v*float(o['gain'])+float(o['offset']);z[(v==float(o['nodata']))|(v==float(o['undetect']))]=-40
-    if t==T[-1]:
-        w=dict(h['how'].attrs) if 'how' in h else {};d=dict(h['dataset1/how'].attrs) if 'how' in h['dataset1'] else {}
-        print('ESITO nodi',[str(x)[:1500] for k,x in {**w,**d}.items() if 'node' in k.lower()])
-        for k in h['dataset1']:print('ESITO gruppo',k)
-    return z
-b0=n.replace(second=0,microsecond=0)-dt.timedelta(minutes=n.minute%5+10);T=[b0-dt.timedelta(minutes=15*k) for k in range(9,-1,-1)]
-st=lambda z,q:f"{(z[q]>=8).mean()*100:3.0f}% max {max(0,z[q].max()):.0f}"
-for t in T:
-    r=[t.astimezone(a.dt.timezone(dt.timedelta(hours=1))).strftime('%H:%M')]
-    try:z=a.immagine(t.strftime("%Y/%m/%d/OPERA/COMP/OPERA@%Y%m%dT%H%M@0@DBZH.tiff"),X,Y).astype(float);no=(z==255)&I;z=np.where(z==255,-40,z*2);r.append(f"TIFF Istria {st(z,I)} Medulin {st(z,Q)} senza dati {no.sum()/I.sum()*100:.0f}%")
-    except Exception as e:r.append('TIFF '+repr(e)[:60])
-    try:z=h5(t);r.append('H5 no' if z is None else f"H5 Istria {st(z,I)} Medulin {st(z,Q)}")
-    except Exception as e:r.append('H5 '+repr(e)[:60])
-    for k,nm in g.RADAR.items():
-        f=g.immagine(t,radar={k:nm});r.append(f"{nm} Istria {st(f['mx'],gi)} Medulin {st(f['mx'],gq)}" if f else nm+' -')
-    print('ESITO',' | '.join(r),flush=True)
-for m in('icon_d2','icon_eu','ecmwf_ifs025'):
-    q=dict(latitude=44.82,longitude=13.93,models=m,timezone="Europe/Rome",start_date="2026-12-30",end_date="2026-12-31",hourly="precipitation,precipitation_previous_day1,precipitation_previous_day2,precipitation_previous_day3")
-    try:
-        h=json.loads(g.scarica("https://previous-runs-api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode(q,safe=",")))["hourly"]
-        for k in h:
-            if k!='time':print('ESITO',m,k.replace('precipitation','oggi' if k=='precipitation' else ''),{h['time'][i][8:13]:h[k][i] for i in range(14,34) if h[k][i]})
-    except Exception as e:print('ESITO',m,repr(e)[:150])
+import sys,json,re,datetime as dt,urllib.parse,time,urllib.request
+import numpy as np
+def sc(u):
+    for k in range(4):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"meteo-medulin"}),timeout=120) as f:return f.read()
+        except Exception as e:print('riprovo',str(e)[:100],getattr(e,'read',lambda:b'')()[:200]);time.sleep(10*(k+1))
+D0,D1=dt.datetime(2025,1,1),dt.datetime(2026,12,30,16)
+l=sc("https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=LDPL&data=metar&year1=2025&month1=1&day1=1&year2=2026&month2=12&day2=31&tz=Etc/UTC&format=onlycomma&latlon=no&missing=M&trace=T&direct=no&report_type=3&report_type=4").decode().splitlines()[1:]
+N=int((D1-D0).total_seconds()//3600);oss=np.zeros(N);pio=np.zeros(N);forte=np.zeros(N)
+for r in l:
+    p=r.split(',',2);t=dt.datetime.strptime(p[1],'%Y-%m-%d %H:%M');h=int(np.ceil((t-D0).total_seconds()/3600))   # ora che finisce in h
+    if not 0<=h<N:continue
+    c=p[2].split(' RMK')[0]+' ';c=re.split(r' (TEMPO|BECMG|NOSIG)',c)[0]+' ';w=re.search(r'\s(\+|-|)(SH|TS|FZ|VCSH)?(DZ|RA|SN|TSRA|SHRA)\S*(?=\s)',c);oss[h]+=1
+    if w:pio[h]+=1;forte[h]+=w.group(1)!='-'
+ok=oss>=2;R=pio>0;print('ESITO ore',int(ok.sum()),'con pioggia',int((R&ok).sum()))
+P={}
+for m in('icon_d2','icon_eu','ecmwf_ifs025','ecmwf_ifs','meteofrance_arome_france','meteofrance_arpege_europe','gfs_global','ukmo_global_deterministic_10km'):
+    for L in(1,2):
+        o=np.full(N,np.nan)
+        for y in(2025,2026):
+            b=sc("https://previous-runs-api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode(dict(latitude=44.894,longitude=13.922,models=m,timezone="GMT",start_date=f"{y}-01-01",end_date=f"{y}-12-{'31' if y==2025 else '30'}",hourly=f"precipitation_previous_day{L}"),safe=","))
+            if not b:continue
+            j=json.loads(b)["hourly"]
+            for t,v in zip(j['time'],j[f'precipitation_previous_day{L}']):
+                h=int((dt.datetime.fromisoformat(t)-D0).total_seconds()//3600)
+                if 0<=h<N and v is not None:o[h]=v
+            time.sleep(1)
+        P[m,L]=o;print('ESITO dati',m,L,f"{np.isfinite(o).mean()*100:.0f}%")
+def riga(n,f,q,osv,fin):
+    h=(f&osv&q).sum();m=(~f&osv&q).sum();a=(f&~osv&q).sum();print(f"ESITO {n:44s} {fin} viste {100*h/(h+m):3.0f}% a vuoto {100*a/max(1,a+h):3.0f}% CSI {h/(h+m+a):.3f} ore {int(q.sum())}")
+def larga(x,k=1):
+    o=x.copy()
+    for i in range(1,k+1):o[i:]|=x[:-i];o[:-i]|=x[i:]
+    return o
+S6=lambda x:np.array([x[i:i+6].any() for i in range(0,N//6*6,6)])
+M3=('icon_d2','icon_eu','ecmwf_ifs025')
+for L in(1,2):
+    U=[m for m in dict.fromkeys(k[0] for k in P) if np.isfinite(P[m,L]).mean()>.7]
+    q=ok.copy()
+    for m in U:q&=np.isfinite(P[m,L])
+    q6=np.array([q[i:i+6].all() for i in range(0,N//6*6,6)]);o6=S6(R)
+    print('ESITO === anticipo giorni',L,U,'ore comuni',int(q.sum()),'pioggia',int((R&q).sum()))
+    B={}
+    for m in U:
+        for s in(.1,.2,.3,.5):
+            f=np.nan_to_num(P[m,L])>=s-1e-6;riga(f'{m} >={s}',f,q,R,'1h');
+            if s in(.1,.3):riga(f'{m} >={s}',S6(f),q6,o6,'6h')
+        B[m]=np.nan_to_num(P[m,L])>=.1-1e-6
+    for nome,G in(('D2+EU+IFS025',[m for m in M3 if m in B]),('D2+EU+IFS9',[m for m in('icon_d2','icon_eu','ecmwf_ifs') if m in B]),('tutti',U)):
+        V=sum(B[m].astype(int) for m in G)
+        for k in range(1,len(G)+1):
+            riga(f'{nome} almeno {k} su {len(G)}',V>=k,q,R,'1h');W=sum(S6(B[m]).astype(int) for m in G);riga(f'{nome} almeno {k} su {len(G)}',W>=k,q6,o6,'6h')
+        for k in range(len(G)+1):
+            z=(V==k)&q;print('ESITO   probabilita',nome,k,'modelli:',f"{100*(R&z).sum()/max(1,z.sum()):.0f}% (n={int(z.sum())})",'entro 1h',f"{100*(larga(R)&z).sum()/max(1,z.sum()):.0f}%")
+# mezza verifica: 2025 contro 2026
+    for y,a,b in((2025,0,8760),(2026,8760,N)):
+        qq=q.copy();qq[:a]=False;qq[b:]=False
+        for m in U:riga(f'{y} {m}',B[m],qq,R,'1h')
+        G=[m for m in M3 if m in B];riga(f'{y} 2 su 3',sum(B[m].astype(int) for m in G)>=2,qq,R,'1h')
