@@ -10,10 +10,11 @@ def una(t):
     y,x=j(44.82),i(13.93);z=np.where(z==255,-1,z*2);v=lambda r:int(z[y-r:y+r+1,x-r:x+r+1].max());w=lambda la,lo:int(z[j(la)-1:j(la)+2,i(lo)-1:i(lo)+2].max());return f"{t.astimezone(R):%H:%M} qui {int(z[y,x])} 3km {v(1)} 10km {v(5)} | mare O {w(44.8,13.5)} SO {w(44.55,13.6)} S {w(44.4,13.9)} Rov {w(45.08,13.64)}"
 b=n.replace(second=0,microsecond=0)-dt.timedelta(minutes=n.minute%5+5)
 with cf.ThreadPoolExecutor(6) as p:
-    for r in p.map(una,[b-dt.timedelta(minutes=5*k) for k in range(36,-1,-1)]):print('ESITO',r)
-S="https://iboikot.github.io/meteo-medulin/"
-q=lambda f:urllib.request.urlopen(S+f+f"?t={time.time():.0f}",timeout=40).read()
-m=json.loads(q("meta.json"))[0];print('ESITO meta',m['scaricato'],m['inizio'])
-for f,nx,ny,lo,la,c in(('istria-meteo.png',36,36,(13.93-13)/2*35,(45.7-44.82)/1.5*35,1),('meteo.png',27,19,(13.93-7.5)*2,(49.5-44.82)*2,1)):
-    A=np.asarray(Image.open(io.BytesIO(q(f))));A=A if A.ndim==2 else A[...,0];y,x=round(la),round(lo);print('ESITO',f,A.shape,[int(A[t*ny+y,c*nx+x]) for t in range(8,24)])
-d=json.loads(q("adesso.json"))[0];print('ESITO adesso',d['misure'],[s for s in d['stazioni'] if s[0] in('Monte Kope','Faro di Porer','Pola aeroporto')])
+    for r in p.map(una,[b-dt.timedelta(minutes=5*k) for k in range(8,-1,-1)]):print('ESITO',r)
+d=np.hypot((g.GLO-13.93)*g.KX,(g.GLA-44.82)*g.KY)
+for k in range(13,-1,-1):
+    t=b-dt.timedelta(minutes=5*k);o=[]
+    for r in g.RADAR:
+        f=g.immagine(t,radar={r:g.RADAR[r]})
+        if f:m=f['mx'];o.append(f"{g.RADAR[r]} 2km med {np.median(m[d<=2]):.0f} max {m[d<=2].max():.0f} | 10km max {m[d<=10].max():.0f} quota>10dBZ {(m[d<=10]>10).mean()*100:.0f}%")
+    print('ESITO 3D',f"{t.astimezone(R):%H:%M}",' ; '.join(o))
