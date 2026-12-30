@@ -1,16 +1,19 @@
-import subprocess,sys,json,base64,lzma,pathlib,datetime as dt,concurrent.futures as cf
+import subprocess,sys,json,datetime as dt,concurrent.futures as cf,urllib.request,io,time
 subprocess.run([sys.executable,'-m','pip','install','-q','h5py'],check=True)
-sys.path.insert(0,'prova');import aggiorna,grandine as g,adesso
-S=pathlib.Path('/tmp/s');S.mkdir();O={}
-n=dt.datetime.now(aggiorna.ROMA).replace(hour=0,minute=0,second=0,microsecond=0).astimezone(dt.timezone.utc)
-try:e=aggiorna.estate(n);print('ESTATE',{k:(v if not isinstance(v,list) or len(v)<9 else [len(v),v[:14]]) for k,v in e.items()})
-except Exception as x:import traceback;traceback.print_exc();print('ESTATE errore',repr(x))
-aggiorna.main(S);m=json.loads((S/'meta.json').read_text())[0];print('META',m['grandine']['codice'],m['grandine']['zero'][::12],m.keys())
-subprocess.run([sys.executable,'prova/adesso.py',str(S)])
-G=S/'g';G.mkdir();print('ECHI',g.echi());a=dt.datetime.now(dt.timezone.utc);u=a.replace(second=0,microsecond=0)-dt.timedelta(minutes=a.minute%5+5)
-t0=dt.datetime.now()
-with cf.ThreadPoolExecutor(4) as p:F=[f for f in p.map(g.immagine,[u-dt.timedelta(minutes=5*k) for k in range(12,-1,-1)]) if f]
-print('VIVO',u,len(F),(dt.datetime.now()-t0).total_seconds(),F and (F[-1]['radar'],F[-1]['mx'].max(),dt.datetime.fromtimestamp(F[-1]['t'],dt.timezone.utc)));print('STATO',g.scrivi(G,F,1.5,False))
-O={str(f.relative_to(S)):base64.b64encode(f.read_bytes()).decode() for f in S.rglob('*') if f.is_file()};print({k:len(v) for k,v in O.items()})
-z=base64.b64encode(lzma.compress(json.dumps(O).encode())).decode();print('LUNG',len(z))
-for i in range(0,len(z),3000):print('B64 '+z[i:i+3000])
+sys.path.insert(0,'prova');import archivia as a,grandine as g,numpy as np
+from PIL import Image
+U=dt.timezone.utc;R=dt.timezone(dt.timedelta(hours=1));X,Y=a.griglia();n=dt.datetime.now(U);print('ESITO ora',n)
+i=lambda lo:round((lo-7.5)/13*(X.shape[1]-1));j=lambda la:round((49.5-la)/9*(X.shape[0]-1))
+def una(t):
+    try:z=a.immagine(t.strftime("%Y/%m/%d/OPERA/COMP/OPERA@%Y%m%dT%H%M@0@DBZH.tiff"),X,Y).astype(int)
+    except Exception as e:return None
+    y,x=j(44.82),i(13.93);z=np.where(z==255,-1,z*2);v=lambda r:int(z[y-r:y+r+1,x-r:x+r+1].max());w=lambda la,lo:int(z[j(la)-1:j(la)+2,i(lo)-1:i(lo)+2].max());return f"{t.astimezone(R):%H:%M} qui {int(z[y,x])} 3km {v(1)} 10km {v(5)} | mare O {w(44.8,13.5)} SO {w(44.55,13.6)} S {w(44.4,13.9)} Rov {w(45.08,13.64)}"
+b=n.replace(second=0,microsecond=0)-dt.timedelta(minutes=n.minute%5+5)
+with cf.ThreadPoolExecutor(6) as p:
+    for r in p.map(una,[b-dt.timedelta(minutes=5*k) for k in range(36,-1,-1)]):print('ESITO',r)
+S="https://iboikot.github.io/meteo-medulin/"
+q=lambda f:urllib.request.urlopen(S+f+f"?t={time.time():.0f}",timeout=40).read()
+m=json.loads(q("meta.json"))[0];print('ESITO meta',m['scaricato'],m['inizio'])
+for f,nx,ny,lo,la,c in(('istria-meteo.png',36,36,(13.93-13)/2*35,(45.7-44.82)/1.5*35,1),('meteo.png',27,19,(13.93-7.5)*2,(49.5-44.82)*2,1)):
+    A=np.asarray(Image.open(io.BytesIO(q(f))));A=A if A.ndim==2 else A[...,0];y,x=round(la),round(lo);print('ESITO',f,A.shape,[int(A[t*ny+y,c*nx+x]) for t in range(8,24)])
+d=json.loads(q("adesso.json"))[0];print('ESITO adesso',d['misure'],[s for s in d['stazioni'] if s[0] in('Monte Kope','Faro di Porer','Pola aeroporto')])
