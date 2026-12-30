@@ -1,7 +1,8 @@
-import sys,json,urllib.parse,datetime as dt
-sys.path.insert(0,'prova');import aggiorna as a,numpy as np
-n=dt.datetime.now(a.ROMA).replace(hour=0,minute=0,second=0,microsecond=0).astimezone(dt.timezone.utc)
-print('ESITO OGGI '+json.dumps(a.accordo(n)).replace(' ',''))
-q=dict(latitude=a.MEDULIN[0],longitude=a.MEDULIN[1],models=",".join(a.MODELLI),hourly="precipitation_previous_day1",timezone="Europe/Rome",start_date="2026-12-30",end_date="2026-12-30")
-h=json.loads(a.pagina("https://previous-runs-api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode(q,safe=",")))["hourly"]
-for t in range(12,24):print('ESITO ieri',t,[h[f'precipitation_previous_day1_{m}'][t] for m in a.MODELLI])
+import sys,json,base64,lzma,urllib.request,time,datetime as dt
+sys.path.insert(0,'prova');import aggiorna as a
+O={}
+for f in("meta.json","meteo.png","quota.png","nuvole.png","neve.png","onde.png","istria-meteo.png","istria-nuvole.png","istria-onde.png","verifica.json","adesso.json"):
+    O[f]=base64.b64encode(urllib.request.urlopen(f"https://iboikot.github.io/meteo-medulin/{f}?t={time.time():.0f}").read()).decode()
+m=json.loads(base64.b64decode(O["meta.json"]));m[0]["pioggia"]=a.accordo(dt.datetime.fromisoformat(m[0]["inizio"]).astimezone(dt.timezone.utc));O["meta.json"]=base64.b64encode(json.dumps(m).encode()).decode()
+z=base64.b64encode(lzma.compress(json.dumps(O).encode())).decode();print('LUNG',len(z))
+for i in range(0,len(z),3000):print('B64 '+z[i:i+3000])
