@@ -52,4 +52,5 @@ for nome,f in(('Goli basso mediana',lambda o:o['g'][0]),('Goli basso max',lambda
     S=[o for o in O if o['c'] is not None]
     for s in(5,8,10,12,15,18,20):
         h=sum(f(o)>=s and o['m']>0 for o in S);m=sum(f(o)<s and o['m']>0 for o in S);fa=sum(f(o)>=s and o['m']==0 for o in S);print('ESITO',nome,s,'dBZ viste %d/%d = %.0f%%'%(h,h+m,100*h/max(1,h+m)),'a vuoto %.0f%%'%(100*fa/max(1,fa+h)),'CSI %.2f'%(h/max(1,h+m+fa)))
-print('JSON '+json.dumps(O))
+J=json.dumps(O)
+for i in range(0,len(J),3000):print('PEZZO '+J[i:i+3000].replace(' ','~'))
