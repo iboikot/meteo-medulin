@@ -180,6 +180,70 @@ def prevista(sito, arch):
         v.unlink()
 
 
+def medulin(sito):
+    """Temperatura, pioggia e vento previsti a Medulin ora per ora, dal modello generale (cinque giorni)."""
+    a = np.asarray(Image.open(sito / "meteo.png")).astype(float)
+    a = a.reshape(-1, 19, a.shape[1])
+    x, y = (13.93 - 7.5) * 2, (49.5 - 44.82) * 2
+    i, j = int(x), int(y)
+    f, g = x - i, y - j
+
+    def q(k):
+        c = a[:, :, k * 27:(k + 1) * 27]
+        c = {0: lambda v: v / 4 - 25, 1: lambda v: (v / 50) ** 2}.get(k, lambda v: (v - 128) / 5)(c)
+        return (c[:, j, i] * (1 - f) + c[:, j, i + 1] * f) * (1 - g) + (c[:, j + 1, i] * (1 - f) + c[:, j + 1, i + 1] * f) * g
+    return {"T": q(0).round(1).tolist(), "P": q(1).round(2).tolist(), "V": (np.hypot(q(2), q(3)) * 3.6).round().tolist()}
+
+
+def confronta(vecchia, nuova):
+    """Che cosa è cambiato, giorno per giorno, fra due previsioni: solo le differenze che contano, le più grosse prima."""
+    def giorni(s):
+        i, o = dt.datetime.fromisoformat(s["inizio"]).replace(tzinfo=None), {}
+        for k in range(len(s["P"])):
+            t = i + dt.timedelta(hours=k)
+            o.setdefault(t.date(), []).append((t.hour, s["T"][k], s["P"][k], s["V"][k]))
+        return {g: np.array(v) for g, v in o.items() if len(v) == 24}
+    a, b, oggi, L = giorni(vecchia), giorni(nuova), dt.date.fromisoformat(nuova["scaricato"][:10]), []
+    for g in sorted(set(a) & set(b)):
+        if g <= oggi:
+            continue
+        x, y = a[g], b[g]
+        p, q = x[:, 2].sum(), y[:, 2].sum()
+        ora = lambda z: float((z[:, 0] * z[:, 2]).sum() / z[:, 2].sum())
+        if p < .3 and q >= 1.5:
+            L.append((5, g, "piove"))
+        elif q < .3 and p >= 1.5:
+            L.append((5, g, "asciutto"))
+        elif min(p, q) >= 1.5 and abs(ora(y) - ora(x)) >= 4:
+            L.append((4, g, "dopo" if ora(y) > ora(x) else "prima"))
+        elif min(p, q) >= .3 and max(p, q) >= 5 and max(p, q) / min(p, q) >= 2.5:
+            L.append((3, g, "piu" if q > p else "meno"))
+        v, w = np.sort(x[:, 3])[-3:].mean(), np.sort(y[:, 3])[-3:].mean()
+        if abs(w - v) >= 14 and max(v, w) >= 35:
+            L.append((3 + abs(w - v) / 20, g, "vento" if w > v else "calma"))
+        c = y[:, 1].max() - x[:, 1].max()
+        if abs(c) >= 3.5:
+            L.append((2 + abs(c) / 4, g, "caldo" if c > 0 else "freddo"))
+    return [[str(g), k] for _, g, k in sorted(L, key=lambda z: (-z[0], z[1]))]
+
+
+def cambi(sito, arch):
+    """Tiene le ultime previsioni per Medulin e scrive in meta.json che cosa è cambiato rispetto a un giorno prima."""
+    f, m = arch / "medulin.json", json.loads((sito / "meta.json").read_text())
+    S, t = json.loads(f.read_text()) if f.exists() else {}, m[0]["scaricato"]
+    S[t] = {"inizio": m[0]["inizio"], "scaricato": t, **medulin(sito)}
+    S = {k: S[k] for k in sorted(S, key=dt.datetime.fromisoformat)[-12:]}
+    f.write_text(json.dumps(S))
+    eta = lambda k: (dt.datetime.fromisoformat(t) - dt.datetime.fromisoformat(k)).total_seconds() / 3600
+    P = [k for k in S if 18 <= eta(k) <= 32]
+    m[0].pop("cambi", None)
+    if P:
+        k = min(P, key=lambda k: abs(eta(k) - 24))
+        m[0]["cambi"] = {"da": k, "voci": confronta(S[k], S[t])}
+        print("  cambiato da ieri:", m[0]["cambi"])
+    (sito / "meta.json").write_text(json.dumps(m))
+
+
 def costa(sito, arch):
     """Vento e temperatura di ogni ora sulla costa, per il confronto fra previsto e reale (DHMZ, 40 giorni)."""
     f = arch / "costa.json"
@@ -274,7 +338,7 @@ def main(sito):
         if (oggi - dt.date.fromisoformat(g)).days > GIORNI and not x["motivi"] and not x.get("tieni"):
             shutil.rmtree(arch / g, ignore_errors=True)
             del elenco[g]
-    for nome, f_ in (("pioggia prevista", prevista), ("misure sulla costa", costa)):
+    for nome, f_ in (("pioggia prevista", prevista), ("misure sulla costa", costa), ("cambi di previsione", cambi)):
         try:
             f_(sito, arch)
         except Exception as e:
