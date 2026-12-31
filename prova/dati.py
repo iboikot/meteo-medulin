@@ -1,68 +1,21 @@
-"""Giardino: notti fredde, vento scomodo e acqua per le piante, da Open-Meteo (due richieste, poche chiamate)."""
+import json,urllib.request,urllib.parse,time
+def g(u,n=4):
+    for k in range(n):
+        try:return urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"meteo-medulin"}),timeout=120).read().decode()
+        except Exception as e:er=repr(e)[:150];time.sleep(15*(k+1))
+    print("ESITO ERR",u[:90],er)
 import datetime as dt
-import json
-import urllib.parse
-import urllib.request
-from zoneinfo import ZoneInfo
-
-ROMA = ZoneInfo("Europe/Rome")
-QUI = dict(latitude=44.82, longitude=13.93, timezone="Europe/Rome")
-
-
-def chiedi(base, **p):
-    with urllib.request.urlopen(f"{base}?{urllib.parse.urlencode({**QUI, **p})}", timeout=60) as r:
-        return json.load(r)
-
-
-def notti(ore, serie, oggi):
-    """Minima di ogni notte, dalle 18 alle 9 del mattino dopo; la chiave è il giorno in cui la notte comincia."""
-    o = {}
-    for t, x in zip(ore, serie):
-        d = dt.datetime.fromisoformat(t)
-        if x is None or 9 < d.hour < 18:
-            continue
-        g = d.date() if d.hour >= 18 else d.date() - dt.timedelta(1)
-        if g >= oggi - dt.timedelta(1):
-            o.setdefault(str(g), []).append(x)
-    return {g: min(v) for g, v in o.items() if len(v) >= 9}
-
-
-def scarica(adesso=None):
-    oggi = (adesso or dt.datetime.now(ROMA)).date()
-    a = chiedi("https://api.open-meteo.com/v1/forecast", past_days=21, forecast_days=7,
-               hourly="temperature_2m,wind_gusts_10m,wind_direction_10m,precipitation", daily="precipitation_sum,et0_fao_evapotranspiration")
-    h, g = a["hourly"], a["daily"]
-    base = notti(h["time"], h["temperature_2m"], oggi)
-    N = {k: [v, v, v] for k, v in base.items()}
-    try:                                # le 51 previsioni di ECMWF dicono quanto è sicuro il gelo
-        e = chiedi("https://ensemble-api.open-meteo.com/v1/ensemble", forecast_days=8, hourly="temperature_2m", models="ecmwf_ifs025")["hourly"]
-        ore, tutte = e.pop("time"), {}
-        for v in e.values():
-            for k, x in notti(ore, v, oggi).items():
-                tutte.setdefault(k, []).append(x)
-        for k, v in tutte.items():
-            v.sort()
-            q = [v[len(v) // 10], v[len(v) // 2], v[len(v) * 9 // 10]]
-            N[k] = [round((x + base[k]) / 2, 1) if k in base else round(x, 1) for x in q]
-    except Exception as x:
-        print(f"  giardino, senza le 51 previsioni: {x}")
-    G = [dict(g=t, pioggia=round(p or 0, 1), et=round(q or 0, 2)) for t, p, q in zip(g["time"], g["precipitation_sum"], g["et0_fao_evapotranspiration"])]
-    secco = 0                           # acqua che manca al terreno, in mm: consumo delle piante meno pioggia
-    for x in G:
-        if x["g"] < str(oggi):
-            secco = max(0, secco + .7 * x["et"] - x["pioggia"])
-    V = {}
-    for t, r, d, p in zip(h["time"], h["wind_gusts_10m"], h["wind_direction_10m"], h["precipitation"]):
-        k = V.setdefault(t[:10], [0, 0, 0, 0, 0])
-        if t[:10] >= str(oggi) and r is not None:
-            lato = 0 if 200 <= d <= 335 else 2          # lato aperto sul mare, a ovest, oppure gli altri
-            if r > k[lato]:
-                k[lato], k[lato + 1] = round(r), int(t[11:13])
-            if 8 <= int(t[11:13]) < 17:
-                k[4] = round(k[4] + (p or 0), 1)
-    return {"notti": {k: N[k] for k in sorted(N) if k >= str(oggi - dt.timedelta(1))}, "secco": round(secco), "pioggia": {x["g"]: x["pioggia"] for x in G if x["g"] >= str(oggi)},
-            "vento": {k: v for k, v in V.items() if k >= str(oggi)}}
-
-
-if __name__ == "__main__":
-    print("ESITO", json.dumps(scarica()))
+for y in(2022,2023,2024,2025):
+    R=json.loads(g("https://historical-forecast-api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode(dict(latitude=44.82,longitude=13.93,start_date=f"{y}-11-15",end_date=f"{y+1}-04-10",hourly="temperature_2m,snowfall,precipitation,wind_gusts_10m,wind_direction_10m",models="icon_d2",timezone="GMT"))))["hourly"]
+    S={};G={}
+    for t,s,p,v,d in zip(R["time"],R["snowfall"],R["precipitation"],R["wind_gusts_10m"],R["wind_direction_10m"]):
+        k=t[:10]
+        if s:S[k]=round(S.get(k,0)+s,2)
+        if v and not 200<=d<=335:G[k]=max(G.get(k,0),v)
+    print("ESITO",y,"modello neve",{k:v for k,v in S.items() if v>=.1},"giorni raffica >=50,55,60,65:",[sum(x>=q for x in G.values()) for q in(50,55,60,65)],"su",len(R["time"])//24)
+    m=g(f"https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=LDPL&data=tmpc&data=wxcodes&year1={y}&month1=11&day1=15&year2={y+1}&month2=4&day2=10&tz=UTC&format=onlycomma&latlon=no&missing=M&trace=T&direct=no&report_type=3&report_type=4")
+    O={}
+    for l in(m or"").splitlines()[1:]:
+        q=l.split(",")
+        if len(q)>3 and("SN" in q[3] or "SG" in q[3]):O.setdefault(q[1][:10],[]).append(q[3])
+    print("ESITO",y,"Pola neve",{k:(len(v),sorted(set(v))) for k,v in O.items()});time.sleep(3)
