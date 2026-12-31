@@ -414,6 +414,10 @@ def main(dest):
         meta["pioggia"] = accordo(inizio)
     except Exception as e:
         print(f"  senza accordo sulla pioggia: {e}")
+    try:
+        meta["marea"] = onde.marea(inizio, ORE)
+    except Exception as e:              # un di più: senza, la voce Marea non compare
+        print(f"  senza marea: {e}")
     if caldo:
         try:
             meta["estate"] = estate(inizio)
@@ -428,6 +432,11 @@ def solo_accordo(dest):
     f = pathlib.Path(dest) / "meta.json"
     m = json.loads(f.read_text())
     m[0]["pioggia"] = accordo(dt.datetime.fromisoformat(m[0]["inizio"]).astimezone(dt.timezone.utc))
+    if "marea" not in m[0]:             # se all'aggiornamento non era arrivata, la riprende
+        try:
+            m[0]["marea"] = onde.marea(dt.datetime.fromisoformat(m[0]["inizio"]), m[0]["ore"])
+        except Exception as e:
+            print(f"  senza marea: {e}")
     f.write_text(json.dumps(m))
     print("Accordo sulla pioggia aggiornato:", m[0]["pioggia"]["si"])
 
