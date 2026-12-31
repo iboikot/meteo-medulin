@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 from PIL import Image
 
+import giardino
 import onde
 
 ROMA = ZoneInfo("Europe/Rome")
@@ -418,6 +419,10 @@ def main(dest):
         meta["marea"] = onde.marea(inizio, ORE)
     except Exception as e:              # un di più: senza, la voce Marea non compare
         print(f"  senza marea: {e}")
+    try:
+        meta["giardino"] = giardino.scarica()
+    except Exception as e:              # un di più: senza, la scheda Giardino non compare
+        print(f"  senza giardino: {e}")
     if caldo:
         try:
             meta["estate"] = estate(inizio)
@@ -437,6 +442,11 @@ def solo_accordo(dest):
             m[0]["marea"] = onde.marea(dt.datetime.fromisoformat(m[0]["inizio"]), m[0]["ore"])
         except Exception as e:
             print(f"  senza marea: {e}")
+    if "giardino" not in m[0]:
+        try:
+            m[0]["giardino"] = giardino.scarica()
+        except Exception as e:
+            print(f"  senza giardino: {e}")
     f.write_text(json.dumps(m))
     print("Accordo sulla pioggia aggiornato:", m[0]["pioggia"]["si"])
 
