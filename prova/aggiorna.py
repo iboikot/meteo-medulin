@@ -423,5 +423,16 @@ def main(dest):
     print(f"Fatto: previsione da {meta['inizio']}, Istria dettagliata per {n2} ore.")
 
 
-if __name__ == "__main__":
+def solo_accordo(dest):
+    """Ogni ora: rilegge solo l'accordo fra i modelli sulla pioggia (una chiamata) e lo mette in meta.json."""
+    f = pathlib.Path(dest) / "meta.json"
+    m = json.loads(f.read_text())
+    m[0]["pioggia"] = accordo(dt.datetime.fromisoformat(m[0]["inizio"]).astimezone(dt.timezone.utc))
+    f.write_text(json.dumps(m))
+    print("Accordo sulla pioggia aggiornato:", m[0]["pioggia"]["si"])
+
+
+if __name__ == "__main__" and "--accordo" in sys.argv:
+    solo_accordo(sys.argv[-1])
+elif __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "sito")
