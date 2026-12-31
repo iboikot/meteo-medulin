@@ -5,7 +5,7 @@ def g(u,n=4):
         except Exception as e:er=repr(e)[:150];time.sleep(15*(k+1))
     print("ESITO ERR",u[:90],er)
 import datetime as dt
-for y in(2022,2023,2024,2025):
+for y in(2023,2024,2025):
     R=json.loads(g("https://historical-forecast-api.open-meteo.com/v1/forecast?"+urllib.parse.urlencode(dict(latitude=44.82,longitude=13.93,start_date=f"{y}-11-15",end_date=f"{y+1}-04-10",hourly="temperature_2m,snowfall,precipitation,wind_gusts_10m,wind_direction_10m",models="icon_d2",timezone="GMT"))))["hourly"]
     S={};G={}
     for t,s,p,v,d in zip(R["time"],R["snowfall"],R["precipitation"],R["wind_gusts_10m"],R["wind_direction_10m"]):
@@ -18,4 +18,4 @@ for y in(2022,2023,2024,2025):
     for l in(m or"").splitlines()[1:]:
         q=l.split(",")
         if len(q)>3 and("SN" in q[3] or "SG" in q[3]):O.setdefault(q[1][:10],[]).append(q[3])
-    print("ESITO",y,"Pola neve",{k:(len(v),sorted(set(v))) for k,v in O.items()});time.sleep(3)
+    print("ESITO",y,"Pola neve",{k:(len(v),sorted(set(v))) for k,v in O.items()});time.sleep(20)
