@@ -78,3 +78,16 @@ def crea(dest, inizio, ore):
         ny, nx = len(g[0]), len(g[1])
         im = np.concatenate([c.reshape(ore, ny, nx)[:, ::-1] for c in campi], 2).reshape(-1, 5 * nx)
         Image.fromarray(im, "L").save(pathlib.Path(dest) / f"{nome}.png", optimize=True)
+
+
+NORMALE = -.48      # livello medio del modello davanti a Medulin negli ultimi 14 mesi, in metri
+
+
+def marea(inizio, ore):
+    """Livello del mare a Medulin ora per ora, in cm rispetto al normale (luna, vento e pressione insieme)."""
+    f = lambda t: t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+    v = chiedi(dict(latitude=44.75, longitude=13.9, hourly="sea_level_height_msl", timezone="GMT", cell_selection="sea",
+                    start_hour=f(inizio), end_hour=f(inizio + dt.timedelta(hours=ore - 1))))[0]["hourly"]["sea_level_height_msl"]
+    if len(v) != ore or any(x is None or abs(x) > 3 for x in v):
+        raise RuntimeError("marea: dati incompleti")
+    return [round((x - NORMALE) * 100) for x in v]
