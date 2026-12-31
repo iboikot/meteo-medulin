@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 import numpy as np
 from PIL import Image
 
+import aria
+import avvisi
 import giardino
 import onde
 
@@ -423,12 +425,17 @@ def main(dest):
         meta["giardino"] = giardino.scarica()
     except Exception as e:              # un di più: senza, la scheda Giardino non compare
         print(f"  senza giardino: {e}")
+    try:
+        meta["aria"] = aria.scarica()
+    except Exception as e:              # un di più: senza, la scheda Aria e cielo non compare
+        print(f"  senza aria: {e}")
     if caldo:
         try:
             meta["estate"] = estate(inizio)
         except Exception as e:              # un di più: senza, il menu Estate non compare
             print(f"  senza dati estivi: {e}")
     (dest / "meta.json").write_text(json.dumps([meta]), encoding="utf-8")
+    avvisi.scrivi(dest, meta)
     print(f"Fatto: previsione da {meta['inizio']}, Istria dettagliata per {n2} ore.")
 
 
@@ -447,7 +454,13 @@ def solo_accordo(dest):
             m[0]["giardino"] = giardino.scarica()
         except Exception as e:
             print(f"  senza giardino: {e}")
+    if "aria" not in m[0]:
+        try:
+            m[0]["aria"] = aria.scarica()
+        except Exception as e:
+            print(f"  senza aria: {e}")
     f.write_text(json.dumps(m))
+    avvisi.scrivi(dest, m[0])
     print("Accordo sulla pioggia aggiornato:", m[0]["pioggia"]["si"])
 
 
