@@ -1,22 +1,64 @@
-import json,urllib.request,urllib.parse,time,base64,lzma
-def g(b,n=4,**k):
-    u=b+"?"+urllib.parse.urlencode(k)
-    for i in range(n):
-        try:return json.load(urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":"meteo-medulin"}),timeout=120))
-        except Exception as e:er=repr(e)[:150]+(e.read()[:200].decode() if hasattr(e,"read") else "");time.sleep(12*(i+1))
-    print("ESITO ERR",u[:140],er)
-R={}
-AQ="https://air-quality-api.open-meteo.com/v1/air-quality";V="pm10,pm2_5,dust,aerosol_optical_depth,european_aqi"
-R["aq"]=g(AQ,latitude=44.82,longitude=13.93,hourly=V,start_date="2025-10-01",end_date="2026-12-31",timezone="GMT")
-R["aq24"]=g(AQ,latitude=44.82,longitude=13.93,hourly=V,start_date="2024-03-15",end_date="2024-07-10",timezone="GMT")
-R["aqf"]=g(AQ,latitude=44.82,longitude=13.93,hourly=V,past_days=2,forecast_days=5,timezone="GMT")
-W="relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_direction_10m,wind_speed_10m,visibility"
-R["wx"]=g("https://historical-forecast-api.open-meteo.com/v1/forecast",latitude=44.82,longitude=13.93,hourly=W,start_date="2025-10-01",end_date="2026-12-31",timezone="GMT")
-R["vel"]=g("https://historical-forecast-api.open-meteo.com/v1/forecast",latitude="44.81,44.70",longitude="14.97,14.40",hourly="cloud_cover_low,relative_humidity_2m,snow_depth,temperature_2m",start_date="2025-10-01",end_date="2026-12-31",timezone="GMT")
-R["for"]=g("https://api.open-meteo.com/v1/forecast",latitude="44.82,44.70,44.81",longitude="13.93,14.40,14.97",hourly=W+",snow_depth,snowfall",past_days=1,forecast_days=5,timezone="GMT")
-print("ESITO",{k:(list(v) if isinstance(v,dict) else type(v).__name__) for k,v in R.items()})
-try:
-    m=urllib.request.urlopen("https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=LDPL&data=vsby&data=wxcodes&year1=2025&month1=10&day1=1&year2=2027&month2=1&day2=1&tz=UTC&format=onlycomma&latlon=no&missing=M&trace=T&direct=no&report_type=3&report_type=4",timeout=120).read().decode();R["metar"]=m
-except Exception as e:print("ESITO metar",e)
-z=base64.b64encode(lzma.compress(json.dumps(R).encode())).decode()
-for i in range(0,len(z),3000):print("B64",z[i:i+3000])
+"""Aria e cielo: limpidezza verso le isole e il Velebit, polvere del Sahara, qualità dell'aria (due richieste, poche chiamate).
+
+La portata visiva viene dalle polveri sottili e dall'umidità (formula IMPROVE semplificata). Confronto con la visibilità
+osservata all'aeroporto di Pola, ottobre 2025 - dicembre 2026: con visibilità sotto 5 km la stima dà 10-12 km, da 9 in su circa 78.
+"""
+import datetime as dt
+import json
+import urllib.parse
+import urllib.request
+from zoneinfo import ZoneInfo
+
+ROMA = ZoneInfo("Europe/Rome")
+
+
+def chiedi(base, **p):
+    with urllib.request.urlopen(f"{base}?{urllib.parse.urlencode(p)}", timeout=60) as r:
+        return json.load(r)
+
+
+def portata(fini, tutte, umido):
+    r = min(max(umido, 30), 97) / 100
+    f = min(12, 1 + .5 * r * r / (1 - r))
+    return 3912 / (10 + 3.2 * f * fini + .6 * max(0, tutte - fini))
+
+
+def giorni(aria, tempo, oggi):
+    """Per ogni giorno: ore di luce (8-16) con isole e Velebit in vista, neve lassù, polvere, aria, pioggia."""
+    qui, isole, velebit = (x["hourly"] for x in tempo)
+    dove, G = {t: i for i, t in enumerate(aria["time"])}, {}
+    for i, t in enumerate(qui["time"]):
+        j = dove.get(t)
+        if t < str(oggi) or j is None or aria["pm2_5"][j] is None or qui["relative_humidity_2m"][i] is None:
+            continue
+        g = G.setdefault(t[:10], dict(isole=[], velebit=[], neve=0, km=[], polvere=[], aria=0, velo=0, pioggia=0, ore=0))
+        ora, p = int(t[11:13]), qui["precipitation"][i] or 0
+        g["ore"] += 1
+        g["polvere"].append(aria["dust"][j] or 0)
+        g["aria"] = max(g["aria"], aria["european_aqi"][j] or 0)
+        g["velo"] = max(g["velo"], aria["aerosol_optical_depth"][j] or 0)
+        g["pioggia"] += p
+        g["neve"] = max(g["neve"], velebit["snow_depth"][i] or 0)
+        if 8 <= ora <= 16:
+            km = portata(aria["pm2_5"][j], aria["pm10"][j], qui["relative_humidity_2m"][i])
+            basse = lambda s: s["cloud_cover_low"][i] or 0
+            g["km"].append(km)
+            if p < .1 and km > 45 and basse(isole) < 60 and basse(qui) < 80:
+                g["isole"].append(ora)
+            if p < .1 and km > 85 and basse(velebit) < 40 and basse(isole) < 50 and basse(qui) < 80:
+                g["velebit"].append(ora)
+    return [dict(g=k, isole=v["isole"], velebit=v["velebit"], neve=v["neve"] >= .05, km=round(sorted(v["km"])[len(v["km"]) // 2]), polvere=round(sum(v["polvere"]) / len(v["polvere"]), 1),
+                 velo=round(v["velo"], 2), aria=round(v["aria"]), pioggia=round(v["pioggia"], 1)) for k, v in sorted(G.items()) if v["ore"] >= 20 and v["km"]]
+
+
+def scarica(adesso=None):
+    oggi = (adesso or dt.datetime.now(ROMA)).date()
+    a = chiedi("https://air-quality-api.open-meteo.com/v1/air-quality", latitude=44.82, longitude=13.93, forecast_days=5, timezone="Europe/Rome",
+               hourly="pm10,pm2_5,dust,aerosol_optical_depth,european_aqi")["hourly"]
+    t = chiedi("https://api.open-meteo.com/v1/forecast", latitude="44.82,44.70,44.81", longitude="13.93,14.40,14.97", forecast_days=5, timezone="Europe/Rome",
+               hourly="relative_humidity_2m,cloud_cover_low,precipitation,snow_depth")
+    return giorni(a, t, oggi)
+
+
+if __name__ == "__main__":
+    print("ESITO", json.dumps(scarica()))
