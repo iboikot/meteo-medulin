@@ -11,7 +11,7 @@ for y in(2023,2024,2025):
     for t,s,p,v,d in zip(R["time"],R["snowfall"],R["precipitation"],R["wind_gusts_10m"],R["wind_direction_10m"]):
         k=t[:10]
         if s:S[k]=round(S.get(k,0)+s,2)
-        if v and not 200<=d<=335:G[k]=max(G.get(k,0),v)
+        if v and d is not None and not 200<=d<=335:G[k]=max(G.get(k,0),v)
     print("ESITO",y,"modello neve",{k:v for k,v in S.items() if v>=.1},"giorni raffica >=50,55,60,65:",[sum(x>=q for x in G.values()) for q in(50,55,60,65)],"su",len(R["time"])//24)
     m=g(f"https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=LDPL&data=tmpc&data=wxcodes&year1={y}&month1=11&day1=15&year2={y+1}&month2=4&day2=10&tz=UTC&format=onlycomma&latlon=no&missing=M&trace=T&direct=no&report_type=3&report_type=4")
     O={}
