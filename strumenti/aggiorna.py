@@ -442,7 +442,7 @@ def solo_accordo(dest):
             m[0]["marea"] = onde.marea(dt.datetime.fromisoformat(m[0]["inizio"]), m[0]["ore"])
         except Exception as e:
             print(f"  senza marea: {e}")
-    if "giardino" not in m[0]:
+    if "neve" not in m[0].get("giardino", {}):
         try:
             m[0]["giardino"] = giardino.scarica()
         except Exception as e:

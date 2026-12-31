@@ -30,7 +30,7 @@ def notti(ore, serie, oggi):
 def scarica(adesso=None):
     oggi = (adesso or dt.datetime.now(ROMA)).date()
     a = chiedi("https://api.open-meteo.com/v1/forecast", past_days=21, forecast_days=7,
-               hourly="temperature_2m,wind_gusts_10m,wind_direction_10m,precipitation", daily="precipitation_sum,et0_fao_evapotranspiration")
+               hourly="temperature_2m,wind_gusts_10m,wind_direction_10m,precipitation,snowfall", daily="precipitation_sum,et0_fao_evapotranspiration")
     h, g = a["hourly"], a["daily"]
     base = notti(h["time"], h["temperature_2m"], oggi)
     N = {k: [v, v, v] for k, v in base.items()}
@@ -53,14 +53,17 @@ def scarica(adesso=None):
             secco = max(0, secco + .7 * x["et"] - x["pioggia"])
     V = {}
     for t, r, d, p in zip(h["time"], h["wind_gusts_10m"], h["wind_direction_10m"], h["precipitation"]):
-        k = V.setdefault(t[:10], [0, 0, 0, 0, 0])
-        if t[:10] >= str(oggi) and r is not None:
+        k = V.setdefault(t[:10], [0, 0, 0, 0, 0, 0])
+        if t[:10] >= str(oggi) and r is not None and d is not None:
             lato = 0 if 200 <= d <= 335 else 2          # lato aperto sul mare, a ovest, oppure gli altri
             if r > k[lato]:
                 k[lato], k[lato + 1] = round(r), int(t[11:13])
+                if lato:
+                    k[5] = round(d)             # direzione, per dargli il nome
             if 8 <= int(t[11:13]) < 17:
                 k[4] = round(k[4] + (p or 0), 1)
-    return {"notti": {k: N[k] for k in sorted(N) if k >= str(oggi - dt.timedelta(1))}, "secco": round(secco), "pioggia": {x["g"]: x["pioggia"] for x in G if x["g"] >= str(oggi)},
+    neve = [[t, s] for t, s in zip(h["time"], h["snowfall"]) if s and t >= str(oggi - dt.timedelta(1))]      # cm ogni ora
+    return {"neve": neve, "notti": {k: N[k] for k in sorted(N) if k >= str(oggi - dt.timedelta(1))}, "secco": round(secco), "pioggia": {x["g"]: x["pioggia"] for x in G if x["g"] >= str(oggi)},
             "vento": {k: v for k, v in V.items() if k >= str(oggi)}}
 
 
