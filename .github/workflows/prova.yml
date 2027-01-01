@@ -5,24 +5,13 @@ on:
 permissions:
   contents: read
 jobs:
-  aggiorna:
+  prova:
     runs-on: ubuntu-latest
-    outputs:
-      limite: ${{ steps.previsione.outputs.limite }}
-    steps: &passi
+    timeout-minutes: 50
+    steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
       - run: pip install -q numpy pillow
-      - id: previsione
-        run: python3 -u prova/limite.py
-  riserva:
-    needs: aggiorna
-    if: failure() && needs.aggiorna.outputs.limite == 'si'
-    runs-on: ubuntu-latest
-    outputs:
-      limite: ${{ steps.previsione.outputs.limite }}
-    steps: *passi
-  riserva2:
-    needs: riserva
-    if: failure() && needs.riserva.outputs.limite == 'si'
-    runs-on: ubuntu-latest
-    steps: *passi
+      - run: python -u prova/dati.py
