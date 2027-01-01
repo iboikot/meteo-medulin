@@ -7,6 +7,7 @@ errore: il sito online resta quello dell'aggiornamento precedente.
 import datetime as dt
 import http.client
 import json
+import os
 import pathlib
 import re
 import sys
@@ -73,6 +74,13 @@ def chiedi(params):
             testo = corpo.decode(errors="replace")[:200]
             if stato != 429 and stato < 500:
                 raise SystemExit(f"Richiesta rifiutata ({stato}): {testo}")
+            if "Daily API request limit" in testo:
+                # Il limite vale per indirizzo e le macchine di GitHub sono condivise:
+                # aspettare non serve, il lavoro "riserva" riprova da un'altra macchina.
+                if os.environ.get("GITHUB_OUTPUT"):
+                    with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+                        f.write("limite=si\n")
+                raise SystemExit("Limite giornaliero già esaurito su questa macchina.")
             motivo, attesa = f"{stato} {testo}", min(600, 30 * 2 ** occupato)
             occupato += 1
         except (OSError, http.client.HTTPException, json.JSONDecodeError) as e:

@@ -57,13 +57,16 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.online.outputs.page_url }}
-    steps:
+    outputs:
+      limite: ${{ steps.previsione.outputs.limite }}
+    steps: &passi
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: pip install numpy pillow
       - name: Scarica la previsione
+        id: previsione
         run: python strumenti/aggiorna.py sito
       - name: Tieni da parte la previsione per gli aggiornamenti orari
         uses: actions/cache/save@v5
@@ -93,3 +96,29 @@ jobs:
           path: sito
       - id: online
         uses: actions/deploy-pages@v5
+
+  # Open-Meteo conta le chiamate per indirizzo: se la macchina condivisa di GitHub
+  # le ha già finite per colpa di altri, si riprova su una macchina diversa.
+  riserva:
+    needs: aggiorna
+    if: failure() && needs.aggiorna.outputs.limite == 'si'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.online.outputs.page_url }}
+    outputs:
+      limite: ${{ steps.previsione.outputs.limite }}
+    steps: *passi
+
+  riserva2:
+    needs: riserva
+    if: failure() && needs.riserva.outputs.limite == 'si'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.online.outputs.page_url }}
+    outputs:
+      limite: ${{ steps.previsione.outputs.limite }}
+    steps: *passi
