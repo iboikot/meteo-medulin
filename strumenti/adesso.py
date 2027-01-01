@@ -71,6 +71,15 @@ def misure(radice):
     return quando, [out[n] for n in STAZIONI.values() if n in out]
 
 
+def pressione(radice):
+    """Pressione al livello del mare a Pola aeroporto e variazione nelle ultime tre ore."""
+    for g in radice.iter("Grad"):
+        if testo(g, "GradIme") == "Pula-aerodrom":
+            p, d = numero(testo(g, "Tlak").rstrip("*")), numero(testo(g, "TlakTend"))
+            return [p, d] if p is not None and d is not None and 900 < p < 1080 else None
+    return None
+
+
 def mare(radice):
     righe = [[c.text for c in p] for p in radice.iter("Podatci")]
     ore, out = righe[0], []
@@ -116,10 +125,11 @@ def allerte(radici):
 
 
 def main(dest):
-    quando, stazioni = misure(leggi("https://vrijeme.hr/hrvatska1_n.xml"))
+    radice = leggi("https://vrijeme.hr/hrvatska1_n.xml")
+    quando, stazioni = misure(radice)
     if not stazioni:
         raise SystemExit("Nessuna stazione riconosciuta.")
-    dati = dict(misure=quando.isoformat(), stazioni=stazioni, mare=[], allerte=None)     # None: allerte non leggibili
+    dati = dict(misure=quando.isoformat(), stazioni=stazioni, pressione=pressione(radice), mare=[], allerte=None)     # None: allerte non leggibili
     for nome, f in (("mare", lambda: mare(leggi("https://vrijeme.hr/more_n.xml"))),
                     ("allerte", lambda: allerte([leggi(f"https://meteo.hr/upozorenja/cap_hr_{g}.xml") for g in ("today", "tomorrow")]))):
         try:
